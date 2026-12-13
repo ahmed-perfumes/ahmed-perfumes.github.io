@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /shop/catalog {
+      allow read: if true;
+      // استبدل PUT_ADMIN_UID_HERE بمعرّف حسابك (User UID) من صفحة Authentication
+      allow create, update: if request.auth != null && request.auth.uid == 'PUT_ADMIN_UID_HERE';
+    }
+  }
+}
