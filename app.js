@@ -261,6 +261,20 @@ function paintOrders() {
 const sum = o => o.items.reduce((t, i) => t + i.price * i.qty, 0);
 const when = at => at?.toDate ? at.toDate().toLocaleString('ar-IQ-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }) : '';
 
+// رسالة واتساب جاهزة للزبون حسب حالة الطلب
+function notifyLink(o) {
+  const phone = o.phone.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '').replace(/^0/, '964');
+  const total = money(sum(o) + o.fee);
+  const text = {
+    new: 'استلمنا طلبك رقم ' + o.n + ' وهو قيد التجهيز.\n' + o.items.map(i => '- ' + i.name + ' (' + i.sec + ') × ' + i.qty).join('\n') + '\nالمبلغ مع التوصيل: ' + total,
+    shipped: 'طلبك رقم ' + o.n + ' خرج للتوصيل.\nالمبلغ المطلوب عند الاستلام: ' + total,
+    delivered: 'تم تسليم طلبك رقم ' + o.n + '. شكراً لثقتك، ونتمنى أن يعجبك العطر 🌸',
+    returned: 'تم تسجيل طلبك رقم ' + o.n + ' كطلب مُرجَع. راسلنا إذا عندك أي ملاحظة.',
+    cancelled: 'تم إلغاء طلبك رقم ' + o.n + '. نتشرف بخدمتك في أي وقت.'
+  }[o.status];
+  return 'https://wa.me/' + phone + '?text=' + encodeURIComponent('مرحباً ' + o.name + '، معك عطور أحمد المركزة.\n' + text);
+}
+
 function orderList() {
   if (DEMO) return '<p class="muted">الطلبات تظهر بعد ربط قاعدة البيانات.</p>';
   if (ordersError) return '<p class="error">تعذر تحميل الطلبات. تأكد من نشر القواعد الجديدة في Firebase.</p>';
@@ -273,6 +287,7 @@ function orderList() {
     <div><b>${esc(o.name)}</b> · <a href="tel:${esc(o.phone)}" dir="ltr">${esc(o.phone)}</a><br>${esc(o.place)} · ${esc(o.address)}</div>
     <div>${o.items.map(i => `<div>- ${esc(i.name)} (${esc(i.sec)}) × ${i.qty} = ${money(i.price * i.qty)}</div>`).join('')}</div>
     <div class="total"><span>التوصيل ${money(o.fee)}</span><b>المجموع ${money(sum(o) + o.fee)}</b></div>
+    <a class="btn green" href="${esc(notifyLink(o))}" target="_blank" rel="noopener">أبلغ الزبون بالواتساب</a>
     <div class="row"><button class="primary" data-act="editOrder" data-id="${o.n}">تعديل</button>
       ${Object.keys(STATUS).filter(k => k !== o.status).map(k => `<button data-act="status" data-id="${o.n}:${k}">${{ new: 'إعادة إلى جديد', shipped: 'قيد التوصيل', delivered: 'تم التسليم', returned: 'إرجاع', cancelled: 'إلغاء' }[k]}</button>`).join('')}</div></div>`).join('');
   return `${list.length ? cards : '<p class="muted">لا توجد طلبات.</p>'}${orders.length >= ui.olimit ? '<button data-act="omore">عرض طلبات أقدم</button>' : ''}`;
