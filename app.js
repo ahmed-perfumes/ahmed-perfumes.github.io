@@ -289,7 +289,8 @@ function orderList() {
     <div class="total"><span>التوصيل ${money(o.fee)}</span><b>المجموع ${money(sum(o) + o.fee)}</b></div>
     <a class="btn green" href="${esc(notifyLink(o))}" target="_blank" rel="noopener">أبلغ الزبون بالواتساب</a>
     <div class="row"><button class="primary" data-act="editOrder" data-id="${o.n}">تعديل</button>
-      ${Object.keys(STATUS).filter(k => k !== o.status).map(k => `<button data-act="status" data-id="${o.n}:${k}">${{ new: 'إعادة إلى جديد', shipped: 'قيد التوصيل', delivered: 'تم التسليم', returned: 'إرجاع', cancelled: 'إلغاء' }[k]}</button>`).join('')}</div></div>`).join('');
+      ${Object.keys(STATUS).filter(k => k !== o.status).map(k => `<button data-act="status" data-id="${o.n}:${k}">${{ new: 'إعادة إلى جديد', shipped: 'قيد التوصيل', delivered: 'تم التسليم', returned: 'إرجاع', cancelled: 'إلغاء' }[k]}</button>`).join('')}
+      <button class="danger" data-act="delOrder" data-id="${o.n}">${ui.confirm === 'o' + o.n ? 'اضغط للتأكيد' : 'حذف'}</button></div></div>`).join('');
   return `${list.length ? cards : '<p class="muted">لا توجد طلبات.</p>'}${orders.length >= ui.olimit ? '<button data-act="omore">عرض طلبات أقدم</button>' : ''}`;
 }
 function orderEditor() {
@@ -323,7 +324,7 @@ async function updateOrder(n, data, message) {
 }
 
 // ---------- تتبع الطلب ----------
-const TRACK = { new: 'استلمنا طلبك وهو قيد التجهيز.', shipped: 'طلبك خرج للتوصيل.', delivered: 'تم تسليم طلبك. شكراً لك!', returned: 'الطلب مُرجَع.', cancelled: 'الطلب ملغى.' };
+const TRACK = { new: 'استلمنا طلبك وهو قيد التجهيز.', shipped: 'طلبك خرج للتوصيل.', delivered: 'تم تسليم طلبك. شكراً لك!', returned: 'الطلب مُرجَع.', cancelled: 'الطلب ملغى.', deleted: 'لا يوجد طلب بهذا الرقم.' };
 function trackPage() {
   return `<section class="panel"><h1>تتبع طلبك</h1>
     <label>رقم الطلب<input id="tn" inputmode="numeric" dir="ltr" placeholder="مثلاً 1001" value="${esc(tracking.n)}"></label>
@@ -371,6 +372,51 @@ function watchMonth() {
   }, e => console.error(e));
 }
 
+// ---------- النسخ الاحتياطي ----------
+let restoring = null;
+function download(name, type, text) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+const stamp = () => new Date().toISOString().slice(0, 10);
+async function allOrders() {
+  if (DEMO) return [];
+  const snap = await fb.fs.getDocs(fb.fs.query(fb.fs.collection(fb.db, 'orders'), fb.fs.orderBy('n', 'desc')));
+  return snap.docs.map(d => { const o = d.data(); return { ...o, at: o.at?.toDate ? o.at.toDate().toISOString() : '' }; });
+}
+// الخلية التي تبدأ برمز معادلة تُسبق بفاصلة عليا حتى لا ينفذها إكسل
+const cell = v => '"' + String(v).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""') + '"';
+async function exportData(kind) {
+  try {
+    const list = await allOrders();
+    if (kind === 'csv') {
+      const rows = [['رقم الطلب', 'التاريخ', 'الاسم', 'الهاتف', 'المنطقة', 'العنوان', 'العطور', 'التوصيل', 'المجموع', 'الحالة'],
+        ...list.map(o => [o.n, o.at.slice(0, 10), o.name, o.phone, o.place, o.address, o.items.map(i => i.name + ' (' + i.sec + ') × ' + i.qty).join(' | '), o.fee, sum(o) + o.fee, STATUS[o.status] || o.status])];
+      download('orders-' + stamp() + '.csv', 'text/csv;charset=utf-8', '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n'));
+    } else download('backup-' + stamp() + '.json', 'application/json', JSON.stringify({ catalog, orders: list }));
+    toast('تم تنزيل الملف إلى «التنزيلات»');
+  } catch (e) { console.error(e); toast('تعذر إنشاء الملف. تأكد من الإنترنت.', true); }
+}
+async function readBackup(file) {
+  try {
+    const c = JSON.parse(await file.text()).catalog;
+    const ok = Array.isArray(c?.sections) && Array.isArray(c.products) && c.products.length && c.settings?.whatsapp
+      && c.sections.every(x => x.id && x.name && x.price > 0 && x.size > 0) && c.products.every(x => x.id && x.n && x.s);
+    if (!ok) throw new Error('bad file');
+    restoring = c;
+  } catch (e) { console.error(e); restoring = null; toast('هذا ليس ملف نسخة احتياطية صالحاً.', true); }
+  render();
+}
+const backupPanel = () => `<section class="panel"><h2>النسخ الاحتياطي</h2>
+  <button class="primary" data-act="backup">تنزيل نسخة احتياطية</button>
+  <button data-act="csv">تنزيل الطلبات (ملف إكسل)</button>
+  <label>استرجاع العطور من نسخة<input type="file" id="restore" accept=".json,application/json"></label>
+  ${restoring ? `<div class="note">النسخة فيها ${restoring.products.length} عطر و${restoring.sections.length} قسم. ستحل محل العطور والأقسام الحالية، والطلبات لا تتغير.</div>
+    <div class="row"><button class="danger" data-act="restore">نعم، استرجع</button><button data-act="noRestore">تراجع</button></div>` : ''}</section>`;
+
 // ---------- الإدارة ----------
 function adminList() {
   const q = ui.aq.trim().toLowerCase();
@@ -416,7 +462,8 @@ function adminPage() {
       <label>أجور داخل بلد<input name="insideFee" type="number" min="0" required value="${esc(st.insideFee)}"></label>
       <label>أجور الأطراف والمحافظات<input name="outsideFee" type="number" min="0" required value="${esc(st.outsideFee)}"></label>
       <label>رقم الواتساب بالصيغة الدولية<input name="whatsapp" dir="ltr" required pattern="964[0-9]{10}" value="${esc(st.whatsapp)}"></label>
-      <button class="primary">حفظ</button></form>`;
+      <button class="primary">حفظ</button></form>
+    ${backupPanel()}`;
 }
 
 // ---------- العرض والأحداث ----------
@@ -435,6 +482,13 @@ const actions = {
   tier: id => { ui.tier = id; ui.limit = 18; render(); },
   zone: id => { form.zone = id; ui.error = ''; render(); },
   order,
+  backup: () => exportData('json'),
+  csv: () => exportData('csv'),
+  noRestore: () => { restoring = null; render(); },
+  restore: () => {
+    const copy = restoring; restoring = null;
+    save(c => { c.sections = copy.sections; c.products = copy.products; c.settings = copy.settings; }, 'تم استرجاع العطور');
+  },
   forget: () => { try { localStorage.removeItem('me'); } catch {} Object.assign(form, { name: '', phone: '', zone: '', gov: '', address: '' }); render(); },
   track,
   bsize: z => { blend.size = Number(z); render(); },
@@ -458,6 +512,16 @@ const actions = {
     if (!await updateOrder(n, { status }, 'طلب ' + n + ': ' + STATUS[status])) return;
     try { await fb.fs.setDoc(fb.fs.doc(fb.db, 'status', n), { status }); }
     catch (e) { console.error(e); toast('حُفظت الحالة، لكن الزبون لن يراها. انشر القواعد الجديدة.', true); }
+  },
+  delOrder: async id => {
+    if (ui.confirm !== 'o' + id) { ui.confirm = 'o' + id; return redrawOrders(); }
+    ui.confirm = '';
+    try {
+      // رقم الطلب المحذوف لا يُعاد استعماله، ويظهر للزبون كغير موجود
+      await fb.fs.setDoc(fb.fs.doc(fb.db, 'status', id), { status: 'deleted' });
+      await fb.fs.deleteDoc(fb.fs.doc(fb.db, 'orders', id));
+      toast('تم حذف الطلب ' + id);
+    } catch (e) { console.error(e); toast('لم يُحذف الطلب. تأكد من الإنترنت ومن القواعد.', true); }
   },
   qty: id => {
     const [x, d] = id.split(':').map(Number), item = ui.edit.items[x];
@@ -524,6 +588,7 @@ view.addEventListener('input', e => {
   if (el.id === 'aq') { ui.aq = el.value; ui.alimit = 30; document.getElementById('alist').innerHTML = adminList(); }
 });
 view.addEventListener('change', e => {
+  if (e.target.id === 'restore' && e.target.files[0]) readBackup(e.target.files[0]);
   if (e.target.id === 'atier') { ui.atier = e.target.value; ui.alimit = 30; render(); }
 });
 view.addEventListener('submit', async e => {
