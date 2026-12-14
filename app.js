@@ -12,6 +12,22 @@ const BOTTLES60 = [
 // لون ثابت لكل عطر، لا يتغير عند تعديل القائمة
 const photo = p => Number(section(p.s)?.size) === 60 ? BOTTLES60[[...p.id].reduce((t, c) => t + c.charCodeAt(0), 0) % BOTTLES60.length] : 'bottle.jpg';
 const view = document.getElementById('view');
+
+// ---------- تثبيت التطبيق ----------
+let installPrompt = null, installHelp = false;
+const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
+window.addEventListener('appinstalled', () => { installPrompt = null; installHelp = false; toast('تم تثبيت التطبيق على هاتفك'); });
+const shareIcon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M6 11H5v10h14V11h-1"/></svg>';
+function installBox() {
+  if (installed()) return '';
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const steps = ios
+    ? ['افتح المتجر في متصفح <b>Safari</b>', 'اضغط زر المشاركة ' + shareIcon, 'اختر <b>«إضافة إلى الشاشة الرئيسية»</b>', 'اضغط <b>«إضافة»</b>']
+    : ['افتح المتجر في متصفح <b>Chrome</b>', 'اضغط النقاط الثلاث <b style="font-size:22px">⋮</b>', 'اختر <b>«تثبيت التطبيق»</b> أو <b>«إضافة إلى الشاشة الرئيسية»</b>', 'اضغط <b>«تثبيت»</b>'];
+  return `<button data-act="install">📲 ثبّت التطبيق على هاتفك</button>
+    ${installHelp ? `<div class="panel">${steps.map((t, i) => `<div><b>${i + 1}.</b> ${t}</div>`).join('')}<p class="muted">إذا فتحت الرابط من داخل فيسبوك أو إنستغرام، انسخه وافتحه في المتصفح.</p></div>` : ''}`;
+}
 const banner = document.getElementById('banner');
 
 const store = {
@@ -174,6 +190,7 @@ function shopPage() {
     <div class="muted">عطور جاهزة بروائح أصلية، وخدمة خلط عطور مخصصة إلك حتى تطلع بريحتك الخاصة</div>
     <div class="muted">التوصيل داخل بلد ${money(st.insideFee)}، وباقي المناطق والمحافظات ${money(st.outsideFee)} · الدفع عند الاستلام</div></div>
     <div class="row"><a class="btn gold grow" href="#blend">✨ اصنع خلطتك الخاصة</a><a class="btn grow" href="#track">تتبع طلبك</a></div>
+    ${installBox()}
     <div class="chips">${chips}</div>
     <input type="search" id="q" aria-label="ابحث باسم العطر" placeholder="ابحث باسم العطر…" value="${esc(ui.q)}">
     <div id="list">${shopList()}</div>`;
@@ -488,6 +505,12 @@ const actions = {
   restore: () => {
     const copy = restoring; restoring = null;
     save(c => { c.sections = copy.sections; c.products = copy.products; c.settings = copy.settings; }, 'تم استرجاع العطور');
+  },
+  install: async () => {
+    if (!installPrompt) { installHelp = !installHelp; return render(); }
+    const prompt = installPrompt;
+    installPrompt = null;
+    await prompt.prompt();
   },
   forget: () => { try { localStorage.removeItem('me'); } catch {} Object.assign(form, { name: '', phone: '', zone: '', gov: '', address: '' }); render(); },
   track,
