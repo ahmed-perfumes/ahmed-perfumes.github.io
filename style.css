@@ -1,6 +1,6 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;background:#F7F4F5;color:#241620;font-family:Tajawal,sans-serif;font-size:16px}
+body{margin:0;background:#D9ECFB;color:#241620;font-family:Tajawal,sans-serif;font-size:16px}
 h1,h2{font-family:'El Messiri',serif;margin:0}
 h3{margin:0;font-size:16px}
 header{background:#0C0A0B;color:#F6ECF2;padding:10px 16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
@@ -8,14 +8,14 @@ header{background:#0C0A0B;color:#F6ECF2;padding:10px 16px;display:flex;flex-wrap
 .brand img{width:44px;height:55px;object-fit:contain;background:#fff;border-radius:8px}
 nav{display:flex;gap:8px}
 main{max-width:1100px;margin:0 auto;padding:20px 16px;display:flex;flex-direction:column;gap:18px;min-height:70vh}
-.btn,button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #CFC2CA;background:#fff;color:#241620;font:700 16px Tajawal,sans-serif;text-decoration:none;cursor:pointer}
+.btn,button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #A9CBE6;background:#EEF7FF;color:#241620;font:700 16px Tajawal,sans-serif;text-decoration:none;cursor:pointer}
 button:disabled{cursor:default;background:#EDE7EA;color:#5A4A55}
 .primary{background:#2E1A2B;border-color:#2E1A2B;color:#fff}
 .gold{background:#F0C97A;border-color:#F0C97A;color:#1C1418}
 .ghost{background:transparent;border-color:#6B6065;color:#F6ECF2}
 .danger{color:#8C1D18;border-color:#8C1D18}
 .green{background:#0B6B3A;border-color:#0B6B3A;color:#fff}
-input,select,textarea{min-height:46px;width:100%;padding:0 12px;border:1px solid #CFC2CA;border-radius:10px;background:#fff;color:#241620;font:400 16px Tajawal,sans-serif}
+input,select,textarea{min-height:46px;width:100%;padding:0 12px;border:1px solid #A9CBE6;border-radius:10px;background:#F7FBFF;color:#241620;font:400 16px Tajawal,sans-serif}
 textarea{padding:12px}
 label{display:flex;flex-direction:column;gap:6px;font-weight:700}
 .hero{background:#000;border-radius:16px;padding:14px;display:flex;justify-content:center}
@@ -26,15 +26,15 @@ label{display:flex;flex-direction:column;gap:6px;font-weight:700}
 .chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
 .chips button{border-radius:999px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
-.card{background:#fff;border:1px solid #E6DDE2;border-radius:14px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;text-align:center;gap:8px}
+.card{background:#EEF7FF;border:1px solid #BFDAF0;border-radius:14px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;text-align:center;gap:8px}
 .card img{width:100%;max-width:150px;aspect-ratio:1/1;object-fit:contain}
 .card button{width:100%}
-.panel{background:#fff;border:1px solid #E6DDE2;border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.panel{background:#EEF7FF;border:1px solid #BFDAF0;border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:14px}
 .cols{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
 .cols>.panel{flex:1 1 320px}
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .row>.grow{flex:1 1 170px;width:auto}
-.line{border-bottom:1px solid #F0E9ED;padding-bottom:12px}
+.line{border-bottom:1px solid #CFE3F3;padding-bottom:12px}
 .total{display:flex;justify-content:space-between;gap:10px}
 .total.big{font-weight:700;font-size:20px}
 .error{background:#F9DEDC;color:#8C1D18;padding:12px;border-radius:10px}
@@ -47,3 +47,4 @@ footer .title{font:700 19px 'El Messiri',serif;color:#F0C97A}
 footer a{color:#F6ECF2;padding:12px}
 .phones{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
 .adminlink{font-size:13px;color:#B7A9B2!important}
+nav a[href="#cart"]{background:#C62828;border-color:#C62828;color:#fff}
