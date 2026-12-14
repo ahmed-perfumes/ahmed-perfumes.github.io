@@ -85,7 +85,7 @@ function fail(e) {
   console.error(e);
   view.innerHTML = `<div class="panel center"><p>تعذر تحميل العطور. تأكد من الإنترنت ثم أعد المحاولة.</p>
     <button class="primary" data-act="reload">إعادة المحاولة</button>
-    <a class="btn green" href="https://wa.me/9647808650755">واتساب 07808650755</a> <a class="btn green" href="https://wa.me/9647902798047">واتساب 07902798047</a></div>`;
+    <a class="btn green" href="https://wa.me/9647902798047">الفرع الأول (أحمد)</a> <a class="btn green" href="https://wa.me/9647808650755">الفرع الثاني (راجي)</a></div>`;
 }
 
 // كل تعديل من الإدارة يمر من هنا
@@ -203,9 +203,10 @@ function shopPage() {
 // ---------- السلة والطلب ----------
 // رقما الواتساب للزبائن. الثاني يمكن تغييره أو تركه فارغاً من الإدارة
 const second = () => catalog.settings.whatsapp2 ?? '9647902798047';
-const numbers = () => [catalog.settings.whatsapp, second()].filter(Boolean);
+// الفرع الأول (أحمد) هو الرقم الثاني في الإعدادات، والفرع الثاني (راجي) هو الأساسي
+const branches = () => [['الفرع الأول (أحمد)', second()], ['الفرع الثاني (راجي)', catalog.settings.whatsapp]].filter(b => b[1]);
 const local = n => '0' + n.slice(3);
-const waButtons = (label, link) => numbers().map(n => `<a class="btn green grow" href="${esc(link(n))}" target="_blank" rel="noopener"><span>${label} <span dir="ltr">${esc(local(n))}</span></span></a>`).join('');
+const waButtons = (label, link) => branches().map(([name, n]) => `<a class="btn green grow" href="${esc(link(n))}" target="_blank" rel="noopener"><span>${label} ${name}<br><span dir="ltr">${esc(local(n))}</span></span></a>`).join('');
 const chat = n => 'https://wa.me/' + encodeURIComponent(n);
 
 // ---------- أوقات الدوام ----------
@@ -247,14 +248,14 @@ function waLink(order, number) {
   const msg = ['طلب جديد' + (order.n ? ' رقم ' + order.n : '') + ' - عطور أحمد المركزة', 'الاسم: ' + order.name, 'الهاتف: ' + order.phone, 'المنطقة: ' + order.place, 'العنوان: ' + order.address, '',
     ...order.lines.map(l => `- ${l.name} (${l.sec}) × ${l.qty} = ${money(l.total)}`), '',
     'العطور: ' + money(order.sub), 'التوصيل: ' + money(order.fee), 'المجموع: ' + money(order.all)].join('\n');
-  return chat(number) + '?text=' + encodeURIComponent(msg);
+  return chat(number) + '?text=' + encodeURIComponent(msg + '\n\n' + branches().map(([name, n]) => name + ': ' + local(n)).join('\n'));
 }
 function cartPage() {
   if (ui.done) {
     const o = ui.done;
     return `<div class="panel center"><h1>شكراً ${esc(o.name)}</h1>${o.n ? `<div class="total big" style="justify-content:center">رقم طلبك: ${o.n}</div>` : ''}<div>طلبك إلى ${esc(o.place)} بمبلغ ${money(o.all)}، والدفع عند الاستلام.</div>
       <div class="note">بقيت خطوة: اضغط الزر ثم أرسل الرسالة في واتساب حتى يصلنا طلبك.</div>
-      <p>أرسل طلبك على <b>أحد</b> الرقمين:</p><div class="row">${waButtons('إرسال الطلب إلى', n => waLink(o, n))}</div>
+      <p>أرسل طلبك إلى <b>أحد</b> الفرعين:</p><div class="row">${waButtons('إرسال إلى', n => waLink(o, n))}</div>
       <button data-act="finish">${o.n ? 'العودة للمتجر' : 'أرسلت الطلب، أفرغ السلة'}</button></div>`;
   }
   const t = totals(), st = catalog.settings;
@@ -397,7 +398,7 @@ function trackPage() {
     <label>رقم الطلب<input id="tn" inputmode="numeric" dir="ltr" placeholder="مثلاً 1001" value="${esc(tracking.n)}"></label>
     <button class="primary" data-act="track">اعرض حالة الطلب</button>
     ${tracking.result ? `<div class="note" role="status">${esc(tracking.result)}</div>` : ''}
-    <div class="row">${waButtons('استفسر على', chat)}</div></section>`;
+    <div class="row">${waButtons('استفسر من', chat)}</div></section>`;
 }
 async function track() {
   const n = Number(String(tracking.n).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
@@ -529,8 +530,8 @@ function adminPage() {
     <form class="panel" id="settings"><h2>التوصيل والواتساب</h2>
       <label>أجور داخل بلد<input name="insideFee" type="number" min="0" required value="${esc(st.insideFee)}"></label>
       <label>أجور الأطراف والمحافظات<input name="outsideFee" type="number" min="0" required value="${esc(st.outsideFee)}"></label>
-      <label>رقم الواتساب بالصيغة الدولية<input name="whatsapp" dir="ltr" required pattern="964[0-9]{10}" value="${esc(st.whatsapp)}"></label>
-      <label>رقم واتساب ثانٍ (اختياري)<input name="whatsapp2" dir="ltr" pattern="964[0-9]{10}" value="${esc(second())}"></label>
+      <label>واتساب الفرع الثاني (راجي) بالصيغة الدولية<input name="whatsapp" dir="ltr" required pattern="964[0-9]{10}" value="${esc(st.whatsapp)}"></label>
+      <label>واتساب الفرع الأول (أحمد)<input name="whatsapp2" dir="ltr" pattern="964[0-9]{10}" value="${esc(second())}"></label>
       <button class="primary">حفظ</button></form>
     ${backupPanel()}`;
 }
