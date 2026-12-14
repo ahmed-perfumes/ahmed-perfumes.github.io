@@ -92,9 +92,47 @@ async function save(change, message) {
   }
 }
 
+// ---------- خلطتي الخاصة ----------
+// سعر الخلطة حسب أغلى عطر فيها: سعر قسمه لكل 30 مل، ويتضاعف لحجم 60
+const BLEND_MAX = 3;
+const blend = { size: 30, ids: [], q: '', note: '' };
+const unit = p => { const s = section(p.s); return s.price * 30 / s.size; };
+const usable = id => { const p = product(id); return p && !p.out && section(p.s) ? p : null; };
+const blendPrice = (ids, size) => Math.max(0, ...ids.map(id => unit(product(id)))) * size / 30;
+const tierName = p => unit(p) > 10000 ? 'VIP مميز' : unit(p) > 5000 ? 'VIP' : 'عادي';
+function blendLine(key, qty) {
+  try {
+    const [size, ids, note] = JSON.parse(key.slice(2));
+    if (!ids.every(usable)) return null;
+    return { id: key, qty, name: 'خلطة خاصة: ' + ids.map(id => product(id).n).join(' + '), sec: size + ' مل' + (note ? '، ملاحظة: ' + note : ''), total: blendPrice(ids, size) * qty };
+  } catch { return null; }
+}
+function blendResults() {
+  const q = blend.q.trim().toLowerCase();
+  if (!q) return '<p class="muted">اكتب اسم العطر لتظهر لك النتائج.</p>';
+  const found = catalog.products.filter(p => usable(p.id) && !blend.ids.includes(p.id) && p.n.toLowerCase().includes(q));
+  return found.slice(0, 10).map(p => `<div class="row line"><div class="grow"><b>${esc(p.n)}</b><div class="muted">${tierName(p)} · تصبح الخلطة ${money(blendPrice([...blend.ids, p.id], blend.size))}</div></div>
+    <button data-act="bpick" data-id="${esc(p.id)}">أضف للخلطة</button></div>`).join('') || '<p class="muted">لا يوجد عطر بهذا الاسم.</p>';
+}
+function blendPage() {
+  blend.ids = blend.ids.filter(usable);
+  const size = z => `<button class="grow ${blend.size === z ? 'primary' : ''}" data-act="bsize" data-id="${z}" aria-pressed="${blend.size === z}">${z} مل</button>`;
+  const picked = blend.ids.map(id => `<div class="row line"><div class="grow"><b>${esc(product(id).n)}</b> <span class="muted">${tierName(product(id))}</span></div>
+    <button class="danger" data-act="bdrop" data-id="${esc(id)}">إزالة</button></div>`).join('');
+  return `<section class="panel"><h1>خلطتي الخاصة</h1>
+    <p class="muted">اختر عطرين أو ثلاثة نخلطها لك. السعر حسب أغلى عطر في الخلطة.</p>
+    <div><b>الحجم</b><div class="row">${size(30)}${size(60)}</div></div>
+    <div><b>عطورك (${blend.ids.length} من ${BLEND_MAX})</b>${picked || '<p class="muted">لم تختر بعد.</p>'}</div>
+    ${blend.ids.length < BLEND_MAX ? `<label>ابحث عن عطر<input type="search" id="bq" placeholder="اسم العطر…" value="${esc(blend.q)}"></label><div id="blist">${blendResults()}</div>` : ''}
+    <label>ملاحظة (اختياري)<input data-blend="note" maxlength="100" placeholder="مثلاً: أريد الرائحة ثقيلة" value="${esc(blend.note)}"></label>
+    <div class="total big"><span>سعر الخلطة</span><span>${blend.ids.length ? money(blendPrice(blend.ids, blend.size)) : '—'}</span></div>
+    <button class="primary" data-act="badd">أضف الخلطة إلى السلة</button></section>`;
+}
+
 // ---------- السلة ----------
 function lines() {
   return Object.entries(cart).map(([id, qty]) => {
+    if (id.startsWith('b:')) return blendLine(id, qty);
     const p = product(id), s = p && section(p.s);
     return p && s && !p.out ? { id, qty, name: p.n, sec: s.name, total: s.price * qty } : null;
   }).filter(Boolean);
@@ -134,6 +172,7 @@ function shopPage() {
     <div class="center"><h1>عطور مركزة</h1><div class="accent">منذ 2003 · صلاح الدين، قضاء بلد</div>
     <div class="muted">عطور جاهزة بروائح أصلية، وخدمة خلط عطور مخصصة إلك حتى تطلع بريحتك الخاصة</div>
     <div class="muted">التوصيل داخل بلد ${money(st.insideFee)}، وباقي المناطق والمحافظات ${money(st.outsideFee)} · الدفع عند الاستلام</div></div>
+    <a class="btn gold" href="#blend">✨ اصنع خلطتك الخاصة</a>
     <div class="chips">${chips}</div>
     <input type="search" id="q" aria-label="ابحث باسم العطر" placeholder="ابحث باسم العطر…" value="${esc(ui.q)}">
     <div id="list">${shopList()}</div>`;
@@ -315,7 +354,7 @@ function adminPage() {
 // ---------- العرض والأحداث ----------
 function render() {
   if (!catalog) return;
-  view.innerHTML = location.hash === '#admin' ? adminPage() : location.hash === '#cart' ? cartPage() : shopPage();
+  view.innerHTML = location.hash === '#admin' ? adminPage() : location.hash === '#cart' ? cartPage() : location.hash === '#blend' ? blendPage() : shopPage();
   document.getElementById('count').textContent = lines().reduce((a, l) => a + l.qty, 0);
 }
 
@@ -328,6 +367,17 @@ const actions = {
   tier: id => { ui.tier = id; ui.limit = 18; render(); },
   zone: id => { form.zone = id; ui.error = ''; render(); },
   order,
+  bsize: z => { blend.size = Number(z); render(); },
+  bpick: id => { if (blend.ids.length < BLEND_MAX) blend.ids.push(id); blend.q = ''; render(); },
+  bdrop: id => { blend.ids = blend.ids.filter(x => x !== id); render(); },
+  badd: () => {
+    if (blend.ids.length < 2) return toast('اختر عطرين على الأقل.', true);
+    const key = 'b:' + JSON.stringify([blend.size, [...blend.ids].sort(), blend.note.trim()]);
+    cart[key] = (cart[key] || 0) + 1;
+    store.set('cart', cart);
+    Object.assign(blend, { ids: [], q: '', note: '' });
+    location.hash = '#cart';
+  },
   finish: () => { cart = {}; store.set('cart', cart); ui.done = null; location.hash = ''; render(); },
   logout: () => fb.au.signOut(fb.auth),
   omore: () => { ui.olimit += 30; watchOrders(); redrawOrders(); },
@@ -392,6 +442,8 @@ view.addEventListener('input', e => {
   if (el.dataset.field) { form[el.dataset.field] = el.value; ui.error = ''; }
   if (el.dataset.o) ui.edit[el.dataset.o] = el.value;
   if (el.id === 'oq') { ui.oq = el.value; redrawOrders(); }
+  if (el.dataset.blend) blend[el.dataset.blend] = el.value;
+  if (el.id === 'bq') { blend.q = el.value; document.getElementById('blist').innerHTML = blendResults(); }
   if (el.id === 'q') { ui.q = el.value; ui.limit = 18; document.getElementById('list').innerHTML = shopList(); }
   if (el.id === 'aq') { ui.aq = el.value; ui.alimit = 30; document.getElementById('alist').innerHTML = adminList(); }
 });
