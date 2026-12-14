@@ -191,6 +191,7 @@ function shopPage() {
     <div class="center"><h1>عطور مركزة</h1><div class="accent">منذ 2003 · صلاح الدين، قضاء بلد</div>
     <div class="muted">عطور جاهزة بروائح أصلية، وخدمة خلط عطور مخصصة إلك حتى تطلع بريحتك الخاصة</div>
     <div class="muted">التوصيل داخل بلد ${money(st.insideFee)}، وباقي المناطق والمحافظات ${money(st.outsideFee)} · الدفع عند الاستلام</div></div>
+    ${closedNote()}
     <div class="row"><a class="btn gold grow" href="#blend">✨ اصنع خلطتك الخاصة</a><a class="btn grow" href="#track">تتبع طلبك</a></div>
     ${installBox()}
     <div class="row">${waButtons('واتساب', chat)}</div>
@@ -204,8 +205,43 @@ function shopPage() {
 const second = () => catalog.settings.whatsapp2 ?? '9647902798047';
 const numbers = () => [catalog.settings.whatsapp, second()].filter(Boolean);
 const local = n => '0' + n.slice(3);
-const waButtons = (label, link) => numbers().map(n => `<a class="btn green grow" href="${esc(link(n))}" target="_blank" rel="noopener">${label} <span dir="ltr">${esc(local(n))}</span></a>`).join('');
+const waButtons = (label, link) => numbers().map(n => `<a class="btn green grow" href="${esc(link(n))}" target="_blank" rel="noopener"><span>${label} <span dir="ltr">${esc(local(n))}</span></span></a>`).join('');
 const chat = n => 'https://wa.me/' + encodeURIComponent(n);
+
+// ---------- أوقات الدوام ----------
+// الحالة: open مفتوح دائماً، closed مغلق، auto حسب الساعات بتوقيت بغداد
+const hours = () => ({ mode: catalog.settings.store || 'open', from: catalog.settings.from || '10:00', to: catalog.settings.to || '22:00' });
+function isOpen() {
+  const { mode, from, to } = hours();
+  if (mode !== 'auto') return mode === 'open';
+  const now = new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Baghdad', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  return from <= to ? now >= from && now < to : now >= from || now < to;
+}
+const clock = t => { const [h, m] = t.split(':').map(Number); return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' صباحاً' : h < 16 ? ' ظهراً' : ' مساءً'); };
+const closedNote = () => isOpen() ? '' : `<div class="note" role="status"><b>المتجر مغلق الآن.</b> ${hours().mode === 'auto' ? 'نستقبل الطلبات من ' + clock(hours().from) + ' إلى ' + clock(hours().to) + '.' : 'سنعود لاستقبال الطلبات قريباً.'} يمكنك تصفح العطور.</div>`;
+function hoursPanel() {
+  const h = hours(), open = isOpen();
+  const mode = (m, label) => `<button class="grow ${h.mode === m ? 'primary' : ''}" data-act="store" data-id="${m}" aria-pressed="${h.mode === m}">${label}</button>`;
+  return `<form class="panel" id="hours"><h2>حالة المتجر: ${open ? '🟢 مفتوح' : '🔴 مغلق'}</h2>
+    <div class="row">${mode('open', 'فتح')}${mode('closed', 'إغلاق')}${mode('auto', 'حسب الدوام')}</div>
+    <div class="row"><label class="grow">يفتح<input type="time" name="from" required value="${esc(h.from)}"></label><label class="grow">يغلق<input type="time" name="to" required value="${esc(h.to)}"></label></div>
+    <button>حفظ أوقات الدوام</button></form>`;
+}
+let wasOpen = true;
+setInterval(() => { if (catalog && isOpen() !== wasOpen && !document.activeElement?.matches('input,textarea,select')) render(); }, 30000);
+
+// ---------- موقع الزبون ----------
+const mapLink = /https:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|maps\.google\.com|(www\.)?google\.(com|iq)\/maps)[^\s<"]*/;
+const locUrl = () => (form.loc || '').match(mapLink)?.[0] || '';
+function locationBox() {
+  const coords = locUrl().match(/[?&]q=(-?[\d.]+),(-?[\d.]+)$/);
+  return `<div><b>موقعك على خريطة Google (اختياري)</b>
+    <div class="row"><button type="button" class="grow" data-act="locate">📍 حدد موقعي الحالي</button><a class="btn grow" href="https://www.google.com/maps" target="_blank" rel="noopener">افتح الخريطة</a></div></div>
+    ${coords ? `<iframe title="موقعك على الخريطة" src="https://maps.google.com/maps?q=${coords[1]},${coords[2]}&z=16&output=embed" style="width:100%;height:220px;border:0;border-radius:10px" loading="lazy"></iframe>` : ''}
+    <label>رابط الموقع (أو الصقه من خرائط Google)<input data-field="loc" dir="ltr" placeholder="https://maps.app.goo.gl/…" value="${esc(form.loc || '')}"></label>
+    ${locUrl() ? '<div class="muted">✓ سيُرسل الموقع مع طلبك</div>' : ''}`;
+}
+const linked = text => esc(text).replace(/https:\/\/[^\s<&]+(&amp;[^\s<&]+)*/g, u => `<a href="${u}" target="_blank" rel="noopener">افتح الموقع على الخريطة</a>`);
 
 function waLink(order, number) {
   const msg = ['طلب جديد' + (order.n ? ' رقم ' + order.n : '') + ' - عطور أحمد المركزة', 'الاسم: ' + order.name, 'الهاتف: ' + order.phone, 'المنطقة: ' + order.place, 'العنوان: ' + order.address, '',
@@ -235,19 +271,23 @@ function cartPage() {
     <div><b>منطقة التوصيل</b><div class="row">${zone('in', `داخل بلد (${money(st.insideFee)})`)}${zone('out', `أطراف بلد والمحافظات (${money(st.outsideFee)})`)}</div></div>
     ${form.zone === 'out' ? `<label>المحافظة<select data-field="gov">${options([['', 'اختر المحافظة'], ...GOVS.map(g => [g, g])], form.gov)}</select></label>` : ''}
     <label>العنوان وأقرب نقطة دالة<textarea data-field="address" rows="3">${esc(form.address)}</textarea></label>
+    ${locationBox()}
     ${ui.error ? `<div class="error" role="alert">${esc(ui.error)}</div>` : ''}
     ${store.get('me') ? '<button data-act="forget">امسح معلوماتي المحفوظة</button>' : '<p class="muted">نحفظ معلوماتك على هاتفك فقط لتسهيل طلبك القادم.</p>'}
-    <button class="primary" data-act="order"${ui.sending ? ' disabled' : ''}>${ui.sending ? 'جارٍ الإرسال…' : 'تأكيد الطلب'}</button></section></div>`;
+    ${closedNote()}
+    <button class="primary" data-act="order"${ui.sending || !isOpen() ? ' disabled' : ''}>${ui.sending ? 'جارٍ الإرسال…' : 'تأكيد الطلب'}</button></section></div>`;
 }
 async function order() {
   if (ui.sending) return;
+  if (!isOpen()) return render();
   const t = totals();
   const phone = form.phone.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\s/g, '');
   ui.error = !t.sub ? 'السلة فارغة.' : !form.name.trim() ? 'اكتب اسمك.' : !/^07\d{9}$/.test(phone) ? 'رقم الهاتف يجب أن يبدأ بـ 07 ويتكون من 11 رقماً.'
-    : !form.zone ? 'اختر منطقة التوصيل.' : form.zone === 'out' && !form.gov ? 'اختر المحافظة.' : !form.address.trim() ? 'اكتب العنوان.' : '';
+    : !form.zone ? 'اختر منطقة التوصيل.' : form.zone === 'out' && !form.gov ? 'اختر المحافظة.' : !form.address.trim() ? 'اكتب العنوان.'
+    : form.loc?.trim() && !locUrl() ? 'رابط الموقع ليس من خرائط Google. صححه أو امسحه.' : '';
   if (ui.error) return render();
   store.set('me', { ...form, phone });
-  const done = { name: form.name.trim(), phone, place: form.zone === 'in' ? 'داخل بلد' : 'محافظة ' + form.gov, address: form.address.trim(), lines: lines(), ...t };
+  const done = { name: form.name.trim(), phone, place: form.zone === 'in' ? 'داخل بلد' : 'محافظة ' + form.gov, address: form.address.trim().slice(0, 350) + (locUrl() ? '\n📍 ' + locUrl() : ''), lines: lines(), ...t };
   if (!DEMO) {
     ui.sending = true; render();
     try { done.n = await recordOrder(done); store.set('lastOrder', done.n); tracking.n = done.n; tracking.result = ''; cart = {}; store.set('cart', cart); }
@@ -311,7 +351,7 @@ function orderList() {
   const cards = list.map(o => ui.edit?.n === o.n ? orderEditor() : `<div class="panel" data-order="${o.n}">
     <div class="row"><b class="grow">طلب رقم ${o.n}</b><span class="note">${STATUS[o.status] || ''}</span></div>
     <div class="muted">${esc(when(o.at))}</div>
-    <div><b>${esc(o.name)}</b> · <a href="tel:${esc(o.phone)}" dir="ltr">${esc(o.phone)}</a><br>${esc(o.place)} · ${esc(o.address)}</div>
+    <div><b>${esc(o.name)}</b> · <a href="tel:${esc(o.phone)}" dir="ltr">${esc(o.phone)}</a><br>${esc(o.place)} · ${linked(o.address)}</div>
     <div>${o.items.map(i => `<div>- ${esc(i.name)} (${esc(i.sec)}) × ${i.qty} = ${money(i.price * i.qty)}</div>`).join('')}</div>
     <div class="total"><span>التوصيل ${money(o.fee)}</span><b>المجموع ${money(sum(o) + o.fee)}</b></div>
     <a class="btn green" href="${esc(notifyLink(o))}" target="_blank" rel="noopener">أبلغ الزبون بالواتساب</a>
@@ -473,6 +513,7 @@ function adminPage() {
     <button class="primary" data-act="saveSection">حفظ</button>
     <button class="danger" data-act="delSection">${ui.confirm === s.id ? 'اضغط للتأكيد' : 'حذف'}</button></div>`).join('');
   return `<div class="row"><h1 class="grow">إدارة المتجر</h1>${DEMO ? '' : '<button data-act="logout">خروج</button>'}</div>
+    ${hoursPanel()}
     <section class="panel"><h2>ملخص المبيعات</h2><div id="sales">${summary() || '<p class="muted">جارٍ الحساب…</p>'}</div></section>
     <section class="panel"><h2>الطلبات</h2>
       <input type="search" id="oq" placeholder="ابحث برقم الطلب أو الاسم أو الهاتف" aria-label="ابحث في الطلبات" value="${esc(ui.oq)}">
@@ -497,6 +538,7 @@ function adminPage() {
 // ---------- العرض والأحداث ----------
 function render() {
   if (!catalog) return;
+  wasOpen = isOpen();
   view.innerHTML = location.hash === '#admin' ? adminPage() : location.hash === '#cart' ? cartPage() : location.hash === '#blend' ? blendPage() : location.hash === '#track' ? trackPage() : shopPage();
   document.getElementById('count').textContent = lines().reduce((a, l) => a + l.qty, 0);
 }
@@ -523,7 +565,16 @@ const actions = {
     installPrompt = null;
     await prompt.prompt();
   },
-  forget: () => { try { localStorage.removeItem('me'); } catch {} Object.assign(form, { name: '', phone: '', zone: '', gov: '', address: '' }); render(); },
+  locate: () => {
+    if (!navigator.geolocation) return toast('هاتفك لا يدعم تحديد الموقع.', true);
+    toast('جارٍ تحديد موقعك…');
+    navigator.geolocation.getCurrentPosition(
+      p => { form.loc = 'https://maps.google.com/?q=' + p.coords.latitude.toFixed(6) + ',' + p.coords.longitude.toFixed(6); toast('تم تحديد موقعك'); render(); },
+      () => toast('تعذر تحديد الموقع. فعّل GPS واسمح للمتصفح، أو الصق الرابط.', true),
+      { enableHighAccuracy: true, timeout: 15000 });
+  },
+  store: mode => save(c => { c.settings = { ...c.settings, store: mode }; }, { open: 'المتجر مفتوح', closed: 'المتجر مغلق', auto: 'يعمل حسب أوقات الدوام' }[mode]),
+  forget: () => { try { localStorage.removeItem('me'); } catch {} Object.assign(form, { name: '', phone: '', zone: '', gov: '', address: '', loc: '' }); render(); },
   track,
   bsize: z => { blend.size = Number(z); render(); },
   bsec: id => { blend.sec = id; blend.limit = 15; render(); },
@@ -642,8 +693,9 @@ view.addEventListener('submit', async e => {
     ui.atier = data.s; ui.aq = n;
     save(c => { c.products.push({ id, n, s: data.s }); }, 'تمت إضافة ' + n);
   }
+  if (f.id === 'hours') save(c => { c.settings = { ...c.settings, from: data.from, to: data.to }; }, 'تم حفظ أوقات الدوام');
   if (f.id === 'settings') {
-    save(c => { c.settings = { insideFee: Number(data.insideFee), outsideFee: Number(data.outsideFee), whatsapp: data.whatsapp, whatsapp2: data.whatsapp2 }; }, 'تم حفظ الإعدادات');
+    save(c => { c.settings = { ...c.settings, insideFee: Number(data.insideFee), outsideFee: Number(data.outsideFee), whatsapp: data.whatsapp, whatsapp2: data.whatsapp2 }; }, 'تم حفظ الإعدادات');
   }
 });
 window.addEventListener('hashchange', () => { ui.error = ''; ui.confirm = ''; if (location.hash !== '#cart') ui.done = null; render(); scrollTo(0, 0); });
