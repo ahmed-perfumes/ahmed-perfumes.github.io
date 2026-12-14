@@ -85,7 +85,7 @@ function fail(e) {
   console.error(e);
   view.innerHTML = `<div class="panel center"><p>تعذر تحميل العطور. تأكد من الإنترنت ثم أعد المحاولة.</p>
     <button class="primary" data-act="reload">إعادة المحاولة</button>
-    <a class="btn green" href="https://wa.me/9647808650755">راسلنا على واتساب</a></div>`;
+    <a class="btn green" href="https://wa.me/9647808650755">واتساب 07808650755</a> <a class="btn green" href="https://wa.me/9647902798047">واتساب 07902798047</a></div>`;
 }
 
 // كل تعديل من الإدارة يمر من هنا
@@ -112,7 +112,7 @@ async function save(change, message) {
 // ---------- خلطتي الخاصة ----------
 // سعر الخلطة حسب أغلى عطر فيها: سعر قسمه لكل 30 مل، ويتضاعف لحجم 60
 const BLEND_MAX = 3;
-const blend = { size: 30, ids: [], q: '', note: '' };
+const blend = { size: 30, ids: [], q: '', note: '', sec: 'all', limit: 15 };
 const unit = p => { const s = section(p.s); return s.price * 30 / s.size; };
 const usable = id => { const p = product(id); return p && !p.out && section(p.s) ? p : null; };
 const blendPrice = (ids, size) => Math.max(0, ...ids.map(id => unit(product(id)))) * size / 30;
@@ -126,10 +126,11 @@ function blendLine(key, qty) {
 }
 function blendResults() {
   const q = blend.q.trim().toLowerCase();
-  if (!q) return '<p class="muted">اكتب اسم العطر لتظهر لك النتائج.</p>';
-  const found = catalog.products.filter(p => usable(p.id) && !blend.ids.includes(p.id) && p.n.toLowerCase().includes(q));
-  return found.slice(0, 10).map(p => `<div class="row line"><div class="grow"><b>${esc(p.n)}</b><div class="muted">${tierName(p)} · تصبح الخلطة ${money(blendPrice([...blend.ids, p.id], blend.size))}</div></div>
-    <button data-act="bpick" data-id="${esc(p.id)}">أضف للخلطة</button></div>`).join('') || '<p class="muted">لا يوجد عطر بهذا الاسم.</p>';
+  const found = catalog.products.filter(p => usable(p.id) && !blend.ids.includes(p.id) && (blend.sec === 'all' || p.s === blend.sec) && p.n.toLowerCase().includes(q));
+  const rows = found.slice(0, blend.limit).map(p => `<div class="row line"><div class="grow"><b>${esc(p.n)}</b><div class="muted">${tierName(p)} · تصبح الخلطة ${money(blendPrice([...blend.ids, p.id], blend.size))}</div></div>
+    <button data-act="bpick" data-id="${esc(p.id)}">أضف للخلطة</button></div>`).join('');
+  return `<div class="muted">${found.length} عطر متوفر</div>${rows || '<p class="muted">لا يوجد عطر بهذا الاسم.</p>'}
+    ${found.length > blend.limit ? '<button data-act="bmore">عرض المزيد</button>' : ''}`;
 }
 function blendPage() {
   blend.ids = blend.ids.filter(usable);
@@ -140,7 +141,8 @@ function blendPage() {
     <p class="muted">اختر عطرين أو ثلاثة نخلطها لك. السعر حسب أغلى عطر في الخلطة.</p>
     <div><b>الحجم</b><div class="row">${size(30)}${size(60)}</div></div>
     <div><b>عطورك (${blend.ids.length} من ${BLEND_MAX})</b>${picked || '<p class="muted">لم تختر بعد.</p>'}</div>
-    ${blend.ids.length < BLEND_MAX ? `<label>ابحث عن عطر<input type="search" id="bq" placeholder="اسم العطر…" value="${esc(blend.q)}"></label><div id="blist">${blendResults()}</div>` : ''}
+    ${blend.ids.length < BLEND_MAX ? `<div><b>العطور المتوفرة</b><div class="chips">${[{ id: 'all', name: 'الكل' }, ...catalog.sections].map(c => `<button class="chip" data-act="bsec" data-id="${esc(c.id)}" aria-pressed="${blend.sec === c.id}">${esc(c.name)}</button>`).join('')}</div></div>
+    <label>ابحث بالاسم<input type="search" id="bq" placeholder="اسم العطر…" value="${esc(blend.q)}"></label><div id="blist">${blendResults()}</div>` : '<p class="note">اخترت ثلاثة عطور. أزل واحداً إذا أردت تغييره.</p>'}
     <label>ملاحظة (اختياري)<input data-blend="note" maxlength="100" placeholder="مثلاً: أريد الرائحة ثقيلة" value="${esc(blend.note)}"></label>
     <div class="total big"><span>سعر الخلطة</span><span>${blend.ids.length ? money(blendPrice(blend.ids, blend.size)) : '—'}</span></div>
     <button class="primary" data-act="badd">أضف الخلطة إلى السلة</button></section>`;
@@ -191,24 +193,32 @@ function shopPage() {
     <div class="muted">التوصيل داخل بلد ${money(st.insideFee)}، وباقي المناطق والمحافظات ${money(st.outsideFee)} · الدفع عند الاستلام</div></div>
     <div class="row"><a class="btn gold grow" href="#blend">✨ اصنع خلطتك الخاصة</a><a class="btn grow" href="#track">تتبع طلبك</a></div>
     ${installBox()}
+    <div class="row">${waButtons('واتساب', chat)}</div>
     <div class="chips">${chips}</div>
     <input type="search" id="q" aria-label="ابحث باسم العطر" placeholder="ابحث باسم العطر…" value="${esc(ui.q)}">
     <div id="list">${shopList()}</div>`;
 }
 
 // ---------- السلة والطلب ----------
-function waLink(order) {
+// رقما الواتساب للزبائن. الثاني يمكن تغييره أو تركه فارغاً من الإدارة
+const second = () => catalog.settings.whatsapp2 ?? '9647902798047';
+const numbers = () => [catalog.settings.whatsapp, second()].filter(Boolean);
+const local = n => '0' + n.slice(3);
+const waButtons = (label, link) => numbers().map(n => `<a class="btn green grow" href="${esc(link(n))}" target="_blank" rel="noopener">${label} <span dir="ltr">${esc(local(n))}</span></a>`).join('');
+const chat = n => 'https://wa.me/' + encodeURIComponent(n);
+
+function waLink(order, number) {
   const msg = ['طلب جديد' + (order.n ? ' رقم ' + order.n : '') + ' - عطور أحمد المركزة', 'الاسم: ' + order.name, 'الهاتف: ' + order.phone, 'المنطقة: ' + order.place, 'العنوان: ' + order.address, '',
     ...order.lines.map(l => `- ${l.name} (${l.sec}) × ${l.qty} = ${money(l.total)}`), '',
     'العطور: ' + money(order.sub), 'التوصيل: ' + money(order.fee), 'المجموع: ' + money(order.all)].join('\n');
-  return 'https://wa.me/' + encodeURIComponent(catalog.settings.whatsapp) + '?text=' + encodeURIComponent(msg);
+  return chat(number) + '?text=' + encodeURIComponent(msg);
 }
 function cartPage() {
   if (ui.done) {
     const o = ui.done;
     return `<div class="panel center"><h1>شكراً ${esc(o.name)}</h1>${o.n ? `<div class="total big" style="justify-content:center">رقم طلبك: ${o.n}</div>` : ''}<div>طلبك إلى ${esc(o.place)} بمبلغ ${money(o.all)}، والدفع عند الاستلام.</div>
       <div class="note">بقيت خطوة: اضغط الزر ثم أرسل الرسالة في واتساب حتى يصلنا طلبك.</div>
-      <a class="btn green" href="${esc(waLink(o))}" target="_blank" rel="noopener">إرسال الطلب عبر واتساب</a>
+      <p>أرسل طلبك على <b>أحد</b> الرقمين:</p><div class="row">${waButtons('إرسال الطلب إلى', n => waLink(o, n))}</div>
       <button data-act="finish">${o.n ? 'العودة للمتجر' : 'أرسلت الطلب، أفرغ السلة'}</button></div>`;
   }
   const t = totals(), st = catalog.settings;
@@ -347,7 +357,7 @@ function trackPage() {
     <label>رقم الطلب<input id="tn" inputmode="numeric" dir="ltr" placeholder="مثلاً 1001" value="${esc(tracking.n)}"></label>
     <button class="primary" data-act="track">اعرض حالة الطلب</button>
     ${tracking.result ? `<div class="note" role="status">${esc(tracking.result)}</div>` : ''}
-    <a class="btn green" href="https://wa.me/${encodeURIComponent(catalog.settings.whatsapp)}">استفسر عبر واتساب</a></section>`;
+    <div class="row">${waButtons('استفسر على', chat)}</div></section>`;
 }
 async function track() {
   const n = Number(String(tracking.n).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
@@ -479,6 +489,7 @@ function adminPage() {
       <label>أجور داخل بلد<input name="insideFee" type="number" min="0" required value="${esc(st.insideFee)}"></label>
       <label>أجور الأطراف والمحافظات<input name="outsideFee" type="number" min="0" required value="${esc(st.outsideFee)}"></label>
       <label>رقم الواتساب بالصيغة الدولية<input name="whatsapp" dir="ltr" required pattern="964[0-9]{10}" value="${esc(st.whatsapp)}"></label>
+      <label>رقم واتساب ثانٍ (اختياري)<input name="whatsapp2" dir="ltr" pattern="964[0-9]{10}" value="${esc(second())}"></label>
       <button class="primary">حفظ</button></form>
     ${backupPanel()}`;
 }
@@ -515,6 +526,8 @@ const actions = {
   forget: () => { try { localStorage.removeItem('me'); } catch {} Object.assign(form, { name: '', phone: '', zone: '', gov: '', address: '' }); render(); },
   track,
   bsize: z => { blend.size = Number(z); render(); },
+  bsec: id => { blend.sec = id; blend.limit = 15; render(); },
+  bmore: () => { blend.limit += 30; document.getElementById('blist').innerHTML = blendResults(); },
   bpick: id => { if (blend.ids.length < BLEND_MAX) blend.ids.push(id); blend.q = ''; render(); },
   bdrop: id => { blend.ids = blend.ids.filter(x => x !== id); render(); },
   badd: () => {
@@ -605,7 +618,7 @@ view.addEventListener('input', e => {
   if (el.dataset.o) ui.edit[el.dataset.o] = el.value;
   if (el.id === 'oq') { ui.oq = el.value; redrawOrders(); }
   if (el.dataset.blend) blend[el.dataset.blend] = el.value;
-  if (el.id === 'bq') { blend.q = el.value; document.getElementById('blist').innerHTML = blendResults(); }
+  if (el.id === 'bq') { blend.q = el.value; blend.limit = 15; document.getElementById('blist').innerHTML = blendResults(); }
   if (el.id === 'tn') { tracking.n = el.value; tracking.result = ''; }
   if (el.id === 'q') { ui.q = el.value; ui.limit = 18; document.getElementById('list').innerHTML = shopList(); }
   if (el.id === 'aq') { ui.aq = el.value; ui.alimit = 30; document.getElementById('alist').innerHTML = adminList(); }
@@ -630,7 +643,7 @@ view.addEventListener('submit', async e => {
     save(c => { c.products.push({ id, n, s: data.s }); }, 'تمت إضافة ' + n);
   }
   if (f.id === 'settings') {
-    save(c => { c.settings = { insideFee: Number(data.insideFee), outsideFee: Number(data.outsideFee), whatsapp: data.whatsapp }; }, 'تم حفظ الإعدادات');
+    save(c => { c.settings = { insideFee: Number(data.insideFee), outsideFee: Number(data.outsideFee), whatsapp: data.whatsapp, whatsapp2: data.whatsapp2 }; }, 'تم حفظ الإعدادات');
   }
 });
 window.addEventListener('hashchange', () => { ui.error = ''; ui.confirm = ''; if (location.hash !== '#cart') ui.done = null; render(); scrollTo(0, 0); });
