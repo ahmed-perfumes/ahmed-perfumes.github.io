@@ -21,10 +21,11 @@ const store = {
 
 let catalog = null, user = null, fb = null;
 let cart = store.get('cart') || {};
-const form = { name: '', phone: '', zone: '', gov: '', address: '' };
+const form = { name: '', phone: '', zone: '', gov: '', address: '', ...store.get('me') };
 const ui = { q: '', tier: '', limit: 18, error: '', done: null, aq: '', atier: '', alimit: 30, confirm: '', sending: false, oq: '', olimit: 30, edit: null };
-const STATUS = { new: 'جديد', delivered: 'تم التسليم', returned: 'مُرجَع', cancelled: 'ملغى' };
-let orders = null, ordersError = false, stopOrders = null;
+const STATUS = { new: 'جديد', shipped: 'قيد التوصيل', delivered: 'تم التسليم', returned: 'مُرجَع', cancelled: 'ملغى' };
+let orders = null, ordersError = false, stopOrders = null, month = null, stopMonth = null;
+const tracking = { n: store.get('lastOrder') || '', result: '' };
 
 const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 const money = n => Number(n).toLocaleString('en-US') + ' د.ع';
@@ -54,7 +55,7 @@ async function start() {
     const instance = app.initializeApp(config);
     const db = fs.getFirestore(instance);
     fb = { fs, au, db, auth: au.getAuth(instance), ref: fs.doc(db, 'shop', 'catalog') };
-    au.onAuthStateChanged(fb.auth, u => { user = u; watchOrders(); if (catalog && location.hash === '#admin') render(); });
+    au.onAuthStateChanged(fb.auth, u => { user = u; watchOrders(); watchMonth(); if (catalog && location.hash === '#admin') render(); });
     fs.onSnapshot(fb.ref, snap => {
       // قبل أول حفظ من الإدارة تُعرض القائمة الأصلية
       catalog = snap.exists() ? snap.data() : clone(seed);
@@ -172,7 +173,7 @@ function shopPage() {
     <div class="center"><h1>عطور مركزة</h1><div class="accent">منذ 2003 · صلاح الدين، قضاء بلد</div>
     <div class="muted">عطور جاهزة بروائح أصلية، وخدمة خلط عطور مخصصة إلك حتى تطلع بريحتك الخاصة</div>
     <div class="muted">التوصيل داخل بلد ${money(st.insideFee)}، وباقي المناطق والمحافظات ${money(st.outsideFee)} · الدفع عند الاستلام</div></div>
-    <a class="btn gold" href="#blend">✨ اصنع خلطتك الخاصة</a>
+    <div class="row"><a class="btn gold grow" href="#blend">✨ اصنع خلطتك الخاصة</a><a class="btn grow" href="#track">تتبع طلبك</a></div>
     <div class="chips">${chips}</div>
     <input type="search" id="q" aria-label="ابحث باسم العطر" placeholder="ابحث باسم العطر…" value="${esc(ui.q)}">
     <div id="list">${shopList()}</div>`;
@@ -208,6 +209,7 @@ function cartPage() {
     ${form.zone === 'out' ? `<label>المحافظة<select data-field="gov">${options([['', 'اختر المحافظة'], ...GOVS.map(g => [g, g])], form.gov)}</select></label>` : ''}
     <label>العنوان وأقرب نقطة دالة<textarea data-field="address" rows="3">${esc(form.address)}</textarea></label>
     ${ui.error ? `<div class="error" role="alert">${esc(ui.error)}</div>` : ''}
+    ${store.get('me') ? '<button data-act="forget">امسح معلوماتي المحفوظة</button>' : '<p class="muted">نحفظ معلوماتك على هاتفك فقط لتسهيل طلبك القادم.</p>'}
     <button class="primary" data-act="order"${ui.sending ? ' disabled' : ''}>${ui.sending ? 'جارٍ الإرسال…' : 'تأكيد الطلب'}</button></section></div>`;
 }
 async function order() {
@@ -217,10 +219,11 @@ async function order() {
   ui.error = !t.sub ? 'السلة فارغة.' : !form.name.trim() ? 'اكتب اسمك.' : !/^07\d{9}$/.test(phone) ? 'رقم الهاتف يجب أن يبدأ بـ 07 ويتكون من 11 رقماً.'
     : !form.zone ? 'اختر منطقة التوصيل.' : form.zone === 'out' && !form.gov ? 'اختر المحافظة.' : !form.address.trim() ? 'اكتب العنوان.' : '';
   if (ui.error) return render();
+  store.set('me', { ...form, phone });
   const done = { name: form.name.trim(), phone, place: form.zone === 'in' ? 'داخل بلد' : 'محافظة ' + form.gov, address: form.address.trim(), lines: lines(), ...t };
   if (!DEMO) {
     ui.sending = true; render();
-    try { done.n = await recordOrder(done); cart = {}; store.set('cart', cart); }
+    try { done.n = await recordOrder(done); store.set('lastOrder', done.n); tracking.n = done.n; tracking.result = ''; cart = {}; store.set('cart', cart); }
     catch (e) { console.error(e); } // يبقى الطلب عبر واتساب ممكناً حتى لو تعذر تسجيله
     ui.sending = false;
   }
@@ -271,7 +274,7 @@ function orderList() {
     <div>${o.items.map(i => `<div>- ${esc(i.name)} (${esc(i.sec)}) × ${i.qty} = ${money(i.price * i.qty)}</div>`).join('')}</div>
     <div class="total"><span>التوصيل ${money(o.fee)}</span><b>المجموع ${money(sum(o) + o.fee)}</b></div>
     <div class="row"><button class="primary" data-act="editOrder" data-id="${o.n}">تعديل</button>
-      ${Object.keys(STATUS).filter(k => k !== o.status).map(k => `<button data-act="status" data-id="${o.n}:${k}">${{ new: 'إعادة إلى جديد', delivered: 'تم التسليم', returned: 'إرجاع', cancelled: 'إلغاء' }[k]}</button>`).join('')}</div></div>`).join('');
+      ${Object.keys(STATUS).filter(k => k !== o.status).map(k => `<button data-act="status" data-id="${o.n}:${k}">${{ new: 'إعادة إلى جديد', shipped: 'قيد التوصيل', delivered: 'تم التسليم', returned: 'إرجاع', cancelled: 'إلغاء' }[k]}</button>`).join('')}</div></div>`).join('');
   return `${list.length ? cards : '<p class="muted">لا توجد طلبات.</p>'}${orders.length >= ui.olimit ? '<button data-act="omore">عرض طلبات أقدم</button>' : ''}`;
 }
 function orderEditor() {
@@ -304,6 +307,55 @@ async function updateOrder(n, data, message) {
   }
 }
 
+// ---------- تتبع الطلب ----------
+const TRACK = { new: 'استلمنا طلبك وهو قيد التجهيز.', shipped: 'طلبك خرج للتوصيل.', delivered: 'تم تسليم طلبك. شكراً لك!', returned: 'الطلب مُرجَع.', cancelled: 'الطلب ملغى.' };
+function trackPage() {
+  return `<section class="panel"><h1>تتبع طلبك</h1>
+    <label>رقم الطلب<input id="tn" inputmode="numeric" dir="ltr" placeholder="مثلاً 1001" value="${esc(tracking.n)}"></label>
+    <button class="primary" data-act="track">اعرض حالة الطلب</button>
+    ${tracking.result ? `<div class="note" role="status">${esc(tracking.result)}</div>` : ''}
+    <a class="btn green" href="https://wa.me/${encodeURIComponent(catalog.settings.whatsapp)}">استفسر عبر واتساب</a></section>`;
+}
+async function track() {
+  const n = Number(String(tracking.n).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+  const show = text => { tracking.result = text; render(); };
+  if (!Number.isInteger(n) || n < 1001) return show('اكتب رقم الطلب كما ظهر لك، مثلاً 1001.');
+  if (DEMO) return show('التتبع يعمل بعد ربط قاعدة البيانات.');
+  try {
+    const last = await fb.fs.getDoc(fb.fs.doc(fb.db, 'shop', 'counter'));
+    if (!last.exists() || n > last.data().n) return show('لا يوجد طلب بهذا الرقم.');
+    const st = await fb.fs.getDoc(fb.fs.doc(fb.db, 'status', String(n)));
+    show('طلب رقم ' + n + ': ' + TRACK[st.exists() ? st.data().status : 'new']);
+  } catch (e) { console.error(e); show('تعذر معرفة الحالة الآن. حاول لاحقاً أو راسلنا على واتساب.'); }
+}
+
+// ---------- ملخص المبيعات ----------
+// الملغى والمُرجَع لا يدخلان في المبيعات، وأجور التوصيل لا تُحسب
+function summary() {
+  if (!month) return '';
+  const sold = month.filter(o => o.status !== 'cancelled' && o.status !== 'returned');
+  const today = new Date().toDateString();
+  const day = sold.filter(o => o.at?.toDate?.().toDateString() === today);
+  const count = {};
+  sold.forEach(o => o.items.forEach(i => { const name = String(i.id).startsWith('b:') ? 'خلطة خاصة' : i.name + ' (' + i.sec + ')'; count[name] = (count[name] || 0) + i.qty; }));
+  const top = Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const box = (label, list) => `<div class="total"><span>${label}: ${list.length} طلب</span><b>${money(list.reduce((t, o) => t + sum(o), 0))}</b></div>`;
+  return box('اليوم', day) + box('هذا الشهر', sold) +
+    `<div><b>الأكثر طلباً هذا الشهر</b>${top.map(([n, q]) => `<div>- ${esc(n)} × ${q}</div>`).join('') || '<p class="muted">لا توجد مبيعات بعد.</p>'}</div>`;
+}
+function watchMonth() {
+  if (stopMonth) stopMonth();
+  stopMonth = null; month = null;
+  if (!user) return;
+  const now = new Date();
+  const q = fb.fs.query(fb.fs.collection(fb.db, 'orders'), fb.fs.where('at', '>=', new Date(now.getFullYear(), now.getMonth(), 1)));
+  stopMonth = fb.fs.onSnapshot(q, snap => {
+    month = snap.docs.map(d => d.data());
+    const el = document.getElementById('sales');
+    if (el) el.innerHTML = summary();
+  }, e => console.error(e));
+}
+
 // ---------- الإدارة ----------
 function adminList() {
   const q = ui.aq.trim().toLowerCase();
@@ -333,6 +385,7 @@ function adminPage() {
     <button class="primary" data-act="saveSection">حفظ</button>
     <button class="danger" data-act="delSection">${ui.confirm === s.id ? 'اضغط للتأكيد' : 'حذف'}</button></div>`).join('');
   return `<div class="row"><h1 class="grow">إدارة المتجر</h1>${DEMO ? '' : '<button data-act="logout">خروج</button>'}</div>
+    <section class="panel"><h2>ملخص المبيعات</h2><div id="sales">${summary() || '<p class="muted">جارٍ الحساب…</p>'}</div></section>
     <section class="panel"><h2>الطلبات</h2>
       <input type="search" id="oq" placeholder="ابحث برقم الطلب أو الاسم أو الهاتف" aria-label="ابحث في الطلبات" value="${esc(ui.oq)}">
       <div id="olist">${orderList()}</div></section>
@@ -354,7 +407,7 @@ function adminPage() {
 // ---------- العرض والأحداث ----------
 function render() {
   if (!catalog) return;
-  view.innerHTML = location.hash === '#admin' ? adminPage() : location.hash === '#cart' ? cartPage() : location.hash === '#blend' ? blendPage() : shopPage();
+  view.innerHTML = location.hash === '#admin' ? adminPage() : location.hash === '#cart' ? cartPage() : location.hash === '#blend' ? blendPage() : location.hash === '#track' ? trackPage() : shopPage();
   document.getElementById('count').textContent = lines().reduce((a, l) => a + l.qty, 0);
 }
 
@@ -367,6 +420,8 @@ const actions = {
   tier: id => { ui.tier = id; ui.limit = 18; render(); },
   zone: id => { form.zone = id; ui.error = ''; render(); },
   order,
+  forget: () => { try { localStorage.removeItem('me'); } catch {} Object.assign(form, { name: '', phone: '', zone: '', gov: '', address: '' }); render(); },
+  track,
   bsize: z => { blend.size = Number(z); render(); },
   bpick: id => { if (blend.ids.length < BLEND_MAX) blend.ids.push(id); blend.q = ''; render(); },
   bdrop: id => { blend.ids = blend.ids.filter(x => x !== id); render(); },
@@ -383,7 +438,12 @@ const actions = {
   omore: () => { ui.olimit += 30; watchOrders(); redrawOrders(); },
   editOrder: id => { ui.edit = clone(orders.find(o => o.n === Number(id))); delete ui.edit.at; redrawOrders(); },
   closeOrder: () => { ui.edit = null; redrawOrders(); },
-  status: id => { const [n, status] = id.split(':'); updateOrder(n, { status }, 'طلب ' + n + ': ' + STATUS[status]); },
+  status: async id => {
+    const [n, status] = id.split(':');
+    if (!await updateOrder(n, { status }, 'طلب ' + n + ': ' + STATUS[status])) return;
+    try { await fb.fs.setDoc(fb.fs.doc(fb.db, 'status', n), { status }); }
+    catch (e) { console.error(e); toast('حُفظت الحالة، لكن الزبون لن يراها. انشر القواعد الجديدة.', true); }
+  },
   qty: id => {
     const [x, d] = id.split(':').map(Number), item = ui.edit.items[x];
     item.qty += d;
@@ -444,6 +504,7 @@ view.addEventListener('input', e => {
   if (el.id === 'oq') { ui.oq = el.value; redrawOrders(); }
   if (el.dataset.blend) blend[el.dataset.blend] = el.value;
   if (el.id === 'bq') { blend.q = el.value; document.getElementById('blist').innerHTML = blendResults(); }
+  if (el.id === 'tn') { tracking.n = el.value; tracking.result = ''; }
   if (el.id === 'q') { ui.q = el.value; ui.limit = 18; document.getElementById('list').innerHTML = shopList(); }
   if (el.id === 'aq') { ui.aq = el.value; ui.alimit = 30; document.getElementById('alist').innerHTML = adminList(); }
 });
