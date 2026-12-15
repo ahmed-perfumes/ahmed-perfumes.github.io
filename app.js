@@ -203,6 +203,7 @@ function shopPage() {
     ${st.notice ? `<div class="note" role="status">📢 ${esc(st.notice)}</div>` : ''}
     ${closedNote()}
     ${(() => { const d = product(st.pick); return d && !d.out && section(d.s) ? `<h2>🌟 عطر اليوم</h2><div class="pick">${card(d)}</div>` : ''; })()}
+    ${(() => { const lc = store.get('lastCart'); return lc && Object.keys(lc).length && !Object.keys(cart).length ? '<button class="gold" data-act="reorder">🔁 اطلب مثل المرة السابقة</button>' : ''; })()}
     <div class="row"><a class="btn gold grow" href="#blend">✨ اصنع خلطتك الخاصة</a><a class="btn grow" href="#track">تتبع طلبك</a></div>
     ${installBox()}
     <button data-act="share">📤 شارك المتجر مع أصدقائك</button>
@@ -210,6 +211,7 @@ function shopPage() {
     <div class="chips">${chips}<button class="${ui.favOnly ? 'primary' : ''}" data-act="favOnly" aria-pressed="${ui.favOnly}">❤️ المفضلة${favs.length ? ' (' + favs.length + ')' : ''}</button></div>
     <input type="search" id="q" aria-label="ابحث باسم العطر" placeholder="ابحث باسم العطر…" value="${esc(ui.q)}">
     <div id="list">${shopList()}</div>
+    ${faqList(st).length ? `<h2>أسئلة شائعة</h2>${faqList(st).map(([q, a]) => `<details class="note"><summary><b>${esc(q)}</b></summary><p>${esc(a)}</p></details>`).join('')}` : ''}
     ${(st.reviews || []).length ? `<h2>قالوا عن عطورنا</h2>${st.reviews.map(r => `<blockquote class="note">“${esc(r.t)}”<div class="accent">— ${esc(r.n)}</div></blockquote>`).join('')}` : ''}`;
 }
 
@@ -305,6 +307,7 @@ async function order() {
     : form.loc?.trim() && !locUrl() ? 'رابط الموقع ليس من خرائط Google. صححه أو امسحه.' : '';
   if (ui.error) return render();
   store.set('me', { ...form, phone });
+  store.set('lastCart', { ...cart });
   const done = { name: form.name.trim(), phone, place: form.zone === 'in' ? 'داخل بلد' : 'محافظة ' + form.gov, address: form.address.trim().slice(0, 350) + (locUrl() ? '\n📍 ' + locUrl() : ''), lines: lines(), code: ui.code?.code, ...t };
   if (!DEMO) {
     ui.sending = true; render();
@@ -528,6 +531,13 @@ async function readBackup(file) {
   } catch (e) { console.error(e); restoring = null; toast('هذا ليس ملف نسخة احتياطية صالحاً.', true); }
   render();
 }
+const FAQ = st => [
+  ['كم مدة التوصيل؟', 'داخل بلد خلال يوم واحد غالباً، وللمحافظات من يومين إلى 4 أيام حسب المنطقة.'],
+  ['هل العطور أصلية؟', 'نعم، عطور مركزة بروائح أصلية منذ 2003 من محلنا في بلد، صلاح الدين.'],
+  ['كم أجور التوصيل؟', 'داخل بلد ' + money(st.insideFee) + '، وباقي المناطق والمحافظات ' + money(st.outsideFee) + '.'],
+  ['كيف الدفع؟', 'الدفع نقداً عند الاستلام.'],
+  ['هل أستطيع التعديل أو الإلغاء؟', 'نعم، تواصل معنا على واتساب برقم طلبك قبل خروج الطلب للتوصيل.']];
+const faqList = st => st.faq ?? FAQ(st);
 const intl = ph => { let d = String(ph).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g, ''); if (d.startsWith('0')) d = '964' + d.slice(1); return d; };
 let custs = null;
 async function loadCusts() {
@@ -630,6 +640,9 @@ function adminPage() {
       <select class="grow" id="atier" aria-label="تصفية حسب القسم">${options([['', 'كل الأقسام'], ...secs], ui.atier)}</select></div>
       <div id="alist">${adminList()}</div></section>
     <section class="panel"><h2>الأقسام والأسعار</h2>${secRows}<button data-act="addSection">+ قسم جديد</button></section>
+    <form class="panel" id="faq"><h2>الأسئلة الشائعة</h2>
+      <label>كل سؤال في سطر بالشكل: السؤال | الجواب (اتركه فارغاً لإخفاء القسم)<textarea name="faq" rows="7">${esc(faqList(st).map(x => x.join(' | ')).join('\n'))}</textarea></label>
+      <button class="primary">حفظ</button></form>
     <form class="panel" id="reviews"><h2>آراء الزبائن</h2>
       <label>كل رأي في سطر بالشكل: الاسم | النص (اتركه فارغاً لإخفاء القسم)<textarea name="reviews" rows="5" placeholder="علي | عطر ثابت وريحته حلوة">${esc((st.reviews || []).map(r => r.n + ' | ' + r.t).join('\n'))}</textarea></label>
       <button class="primary">حفظ</button></form>
@@ -665,6 +678,14 @@ function render() {
 
 const actions = {
   reload: () => location.reload(),
+  reorder: () => {
+    const lc = store.get('lastCart') || {}, next = {};
+    Object.entries(lc).forEach(([id, q]) => { if (id.startsWith('b:') || usable(id)) next[id] = Math.min(Number(q) || 1, 20); });
+    if (!Object.keys(next).length) return toast('عطور طلبك السابق غير متوفرة حالياً.', true);
+    cart = next; store.set('cart', cart);
+    if (Object.keys(next).length < Object.keys(lc).length) toast('أضفنا المتوفر فقط من طلبك السابق.');
+    location.hash = '#cart';
+  },
   fav: id => { favs = favs.includes(id) ? favs.filter(x => x !== id) : [...favs, id]; store.set('fav', favs); render(); },
   favOnly: () => { ui.favOnly = !ui.favOnly; render(); },
   add: id => changeQty(id, 1),
@@ -882,6 +903,11 @@ view.addEventListener('submit', async e => {
     if (!/^[A-Z0-9_-]{3,20}$/.test(code) || !(pct >= 1 && pct <= 100)) return toast('الكود بالإنجليزية (3 إلى 20 حرفاً) والنسبة من 1 إلى 100.', true);
     codeWrite(code, () => fb.fs.setDoc(fb.fs.doc(fb.db, 'codes', code), { pct, on: true }), 'تمت إضافة الكود ' + code);
     f.reset();
+  }
+  if (f.id === 'faq') {
+    const list = data.faq.split('\n').map(l => l.split('|')).filter(a => a.length >= 2 && a[0].trim() && a.slice(1).join('|').trim())
+      .slice(0, 15).map(a => [a[0].trim().slice(0, 100), a.slice(1).join('|').trim().slice(0, 300)]);
+    save(c => { c.settings = { ...c.settings, faq: list }; }, list.length ? 'تم حفظ الأسئلة' : 'تم إخفاء الأسئلة');
   }
   if (f.id === 'reviews') {
     const list = data.reviews.split('\n').map(l => l.split('|')).filter(a => a.length >= 2 && a[0].trim() && a.slice(1).join('|').trim())
