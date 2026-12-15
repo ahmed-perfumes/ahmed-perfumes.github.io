@@ -170,16 +170,18 @@ function changeQty(id, d) {
 }
 
 // ---------- صفحة المتجر ----------
+const card = p => {
+  const s = section(p.s);
+  return `<article class="card"><img src="${photo(p)}" alt="" loading="lazy"><h3>${p.hot ? '⭐ ' : ''}${esc(p.n)}</h3>
+    <div class="accent">${esc(s.name)}</div><div class="muted">${esc(s.size)} مل · <b>${money(s.price)}</b></div>
+    <button class="primary" data-act="add" data-id="${esc(p.id)}"${p.out ? ' disabled' : ''}>${p.out ? 'غير متوفر' : cart[p.id] ? `في السلة (${cart[p.id]}) +` : 'أضف إلى السلة'}</button></article>`;
+};
 function shopList() {
   const q = ui.q.trim().toLowerCase();
   const all = catalog.products.filter(p => (!ui.tier || p.s === ui.tier) && p.n.toLowerCase().includes(q) && section(p.s));
-  const cards = all.slice(0, ui.limit).map(p => {
-    const s = section(p.s);
-    return `<article class="card"><img src="${photo(p)}" alt="" loading="lazy"><h3>${esc(p.n)}</h3>
-      <div class="accent">${esc(s.name)}</div><div class="muted">${esc(s.size)} مل · <b>${money(s.price)}</b></div>
-      <button class="primary" data-act="add" data-id="${esc(p.id)}"${p.out ? ' disabled' : ''}>${p.out ? 'غير متوفر' : cart[p.id] ? `في السلة (${cart[p.id]}) +` : 'أضف إلى السلة'}</button></article>`;
-  }).join('');
-  return `<div class="grid">${cards}</div>
+  const hot = !ui.tier && !q ? catalog.products.filter(p => p.hot && !p.out && section(p.s)) : [];
+  return `${hot.length ? `<h2>⭐ الأكثر طلباً</h2><div class="grid">${hot.map(card).join('')}</div><h2>كل العطور</h2>` : ''}
+    <div class="grid">${all.slice(0, ui.limit).map(card).join('')}</div>
     ${all.length ? '' : '<p class="muted center">لا يوجد عطر يطابق البحث.</p>'}
     ${all.length > ui.limit ? `<button data-act="more">عرض المزيد (بقي ${all.length - ui.limit})</button>` : ''}`;
 }
@@ -191,9 +193,11 @@ function shopPage() {
     <div class="center"><h1>عطور مركزة</h1><div class="accent">منذ 2003 · صلاح الدين، قضاء بلد</div>
     <div class="muted">عطور جاهزة بروائح أصلية، وخدمة خلط عطور مخصصة إلك حتى تطلع بريحتك الخاصة</div>
     <div class="muted">التوصيل داخل بلد ${money(st.insideFee)}، وباقي المناطق والمحافظات ${money(st.outsideFee)} · الدفع عند الاستلام</div></div>
+    ${st.notice ? `<div class="note" role="status">📢 ${esc(st.notice)}</div>` : ''}
     ${closedNote()}
     <div class="row"><a class="btn gold grow" href="#blend">✨ اصنع خلطتك الخاصة</a><a class="btn grow" href="#track">تتبع طلبك</a></div>
     ${installBox()}
+    <button data-act="share">📤 شارك المتجر مع أصدقائك</button>
     <div class="row">${waButtons('واتساب', chat)}</div>
     <div class="chips">${chips}</div>
     <input type="search" id="q" aria-label="ابحث باسم العطر" placeholder="ابحث باسم العطر…" value="${esc(ui.q)}">
@@ -319,9 +323,32 @@ function watchOrders() {
   stopOrders = null; orders = null; ordersError = false; ui.edit = null;
   if (!user) return;
   const q = fb.fs.query(fb.fs.collection(fb.db, 'orders'), fb.fs.orderBy('n', 'desc'), fb.fs.limit(ui.olimit));
-  stopOrders = fb.fs.onSnapshot(q, snap => { orders = snap.docs.map(d => d.data()); paintOrders(); },
+  let ready = false;
+  stopOrders = fb.fs.onSnapshot(q, snap => {
+    orders = snap.docs.map(d => d.data());
+    if (ready) snap.docChanges().filter(c => c.type === 'added').forEach(c => alertOrder(c.doc.data()));
+    ready = true; paintOrders();
+  },
     e => { console.error(e); ordersError = true; paintOrders(); });
 }
+// تنبيه صوتي عند وصول طلب جديد (يعمل ما دامت صفحة الإدارة مفتوحة)
+let audio = null;
+const unlockAudio = () => { try { audio ||= new AudioContext(); audio.resume(); } catch {} };
+document.addEventListener('click', unlockAudio);
+function alertOrder(o) {
+  toast('🔔 طلب جديد رقم ' + o.n + ' من ' + o.name);
+  document.title = '🔔 طلب جديد ' + o.n;
+  try { navigator.vibrate?.([300, 150, 300]); } catch {}
+  try {
+    if (!audio) return;
+    [0, 0.25, 0.5].forEach(t => {
+      const osc = audio.createOscillator(), g = audio.createGain();
+      osc.frequency.value = t === 0.5 ? 1175 : 880; g.gain.value = 0.3;
+      osc.connect(g); g.connect(audio.destination); osc.start(audio.currentTime + t); osc.stop(audio.currentTime + t + 0.18);
+    });
+  } catch {}
+}
+window.addEventListener('focus', () => { document.title = 'عطور أحمد المركزة'; });
 function paintOrders() {
   const el = document.getElementById('olist');
   if (el && !el.contains(document.activeElement?.closest('input,textarea,select'))) el.innerHTML = orderList();
@@ -355,6 +382,7 @@ function orderList() {
     <div><b>${esc(o.name)}</b> · <a href="tel:${esc(o.phone)}" dir="ltr">${esc(o.phone)}</a><br>${esc(o.place)} · ${linked(o.address)}</div>
     <div>${o.items.map(i => `<div>- ${esc(i.name)} (${esc(i.sec)}) × ${i.qty} = ${money(i.price * i.qty)}</div>`).join('')}</div>
     <div class="total"><span>التوصيل ${money(o.fee)}</span><b>المجموع ${money(sum(o) + o.fee)}</b></div>
+    <button data-act="printOrder" data-id="${o.n}">🖨️ طباعة الوصل</button>
     <a class="btn green" href="${esc(notifyLink(o))}" target="_blank" rel="noopener">أبلغ الزبون بالواتساب</a>
     <div class="row"><button class="primary" data-act="editOrder" data-id="${o.n}">تعديل</button>
       ${Object.keys(STATUS).filter(k => k !== o.status).map(k => `<button data-act="status" data-id="${o.n}:${k}">${{ new: 'إعادة إلى جديد', shipped: 'قيد التوصيل', delivered: 'تم التسليم', returned: 'إرجاع', cancelled: 'إلغاء' }[k]}</button>`).join('')}
@@ -495,6 +523,7 @@ function adminList() {
     <select class="grow" data-edit="s" aria-label="القسم">${options(secs, p.s)}</select>
     <button class="primary" data-act="saveProduct">حفظ</button>
     <button data-act="stock">${p.out ? 'غير متوفر' : 'متوفر'}</button>
+    <button data-act="hot" aria-pressed="${!!p.hot}">${p.hot ? '⭐ أكثر طلباً' : '☆ عادي'}</button>
     <button class="danger" data-act="delProduct">${ui.confirm === p.id ? 'اضغط للتأكيد' : 'حذف'}</button></div>`).join('');
   return `<p class="muted">${all.length} عطر</p>${rows}${all.length > ui.alimit ? '<button data-act="amore">عرض المزيد</button>' : ''}`;
 }
@@ -527,6 +556,9 @@ function adminPage() {
       <select class="grow" id="atier" aria-label="تصفية حسب القسم">${options([['', 'كل الأقسام'], ...secs], ui.atier)}</select></div>
       <div id="alist">${adminList()}</div></section>
     <section class="panel"><h2>الأقسام والأسعار</h2>${secRows}<button data-act="addSection">+ قسم جديد</button></section>
+    <form class="panel" id="notice"><h2>الإعلان أعلى المتجر</h2>
+      <label>النص (اتركه فارغاً لإخفائه)<textarea name="notice" rows="2" maxlength="200" placeholder="مثلاً: توصيل مجاني هذا الأسبوع">${esc(st.notice || '')}</textarea></label>
+      <button class="primary">حفظ الإعلان</button></form>
     <form class="panel" id="settings"><h2>التوصيل والواتساب</h2>
       <label>أجور داخل بلد<input name="insideFee" type="number" min="0" required value="${esc(st.insideFee)}"></label>
       <label>أجور الأطراف والمحافظات<input name="outsideFee" type="number" min="0" required value="${esc(st.outsideFee)}"></label>
@@ -575,6 +607,11 @@ const actions = {
       { enableHighAccuracy: true, timeout: 15000 });
   },
   store: mode => save(c => { c.settings = { ...c.settings, store: mode }; }, { open: 'المتجر مفتوح', closed: 'المتجر مغلق', auto: 'يعمل حسب أوقات الدوام' }[mode]),
+  share: async () => {
+    const text = 'عطور أحمد المركزة 🌸\nاطلب عطرك أو اصنع خلطتك الخاصة، والتوصيل لكل محافظات العراق:', url = location.origin + location.pathname;
+    if (navigator.share) { try { await navigator.share({ title: 'عطور أحمد المركزة', text, url }); } catch {} return; }
+    window.open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + url), '_blank', 'noopener');
+  },
   forget: () => { try { localStorage.removeItem('me'); } catch {} Object.assign(form, { name: '', phone: '', zone: '', gov: '', address: '', loc: '' }); render(); },
   track,
   bsize: z => { blend.size = Number(z); render(); },
@@ -639,6 +676,25 @@ const actions = {
     const id = row.dataset.row;
     save(c => { const p = c.products.find(x => x.id === id); if (p) p.out = !p.out; }, 'تم تغيير الحالة');
   },
+  printOrder: id => {
+    const o = orders.find(x => x.n === Number(id));
+    if (!o) return;
+    const r = (a, b) => `<tr><td>${a}</td><td>${b}</td></tr>`;
+    const html = `<!doctype html><html dir="rtl"><meta charset="utf-8"><title>وصل ${o.n}</title><style>body{font:16px Tahoma,sans-serif;margin:16px;max-width:380px}h1{font-size:20px;text-align:center;margin:0}p{margin:4px 0}table{width:100%;border-collapse:collapse}td{padding:4px 2px;border-bottom:1px dashed #999}td+td{text-align:left}.t{font-weight:700;font-size:18px}</style>
+      <h1>عطور أحمد المركزة</h1><p style="text-align:center">وصل طلب رقم ${o.n}</p><p>${esc(when(o.at))}</p><hr>
+      <p><b>${esc(o.name)}</b> · <span dir="ltr">${esc(o.phone)}</span></p><p>${esc(o.place)}</p><p>${esc(o.address).replace(/\n/g, '<br>')}</p><hr>
+      <table>${o.items.map(i => r(esc(i.name) + ' (' + esc(i.sec) + ') × ' + i.qty, money(i.price * i.qty))).join('')}${r('التوصيل', money(o.fee))}<tr class="t"><td>المجموع</td><td>${money(sum(o) + o.fee)}</td></tr></table>
+      <p style="text-align:center;margin-top:12px">الدفع عند الاستلام · شكراً لكم</p>`;
+    const f = document.createElement('iframe');
+    f.style.cssText = 'position:fixed;width:0;height:0;border:0;left:-9px';
+    document.body.append(f);
+    f.srcdoc = html;
+    f.onload = () => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); };
+  },
+  hot: (_, row) => {
+    const id = row.dataset.row;
+    save(c => { const p = c.products.find(x => x.id === id); if (p) p.hot = !p.hot; }, 'تم تغيير الحالة');
+  },
   delProduct: (_, row) => {
     const id = row.dataset.row;
     if (ui.confirm !== id) { ui.confirm = id; return render(); }
@@ -695,6 +751,7 @@ view.addEventListener('submit', async e => {
     save(c => { c.products.push({ id, n, s: data.s }); }, 'تمت إضافة ' + n);
   }
   if (f.id === 'hours') save(c => { c.settings = { ...c.settings, from: data.from, to: data.to }; }, 'تم حفظ أوقات الدوام');
+  if (f.id === 'notice') save(c => { c.settings = { ...c.settings, notice: data.notice.trim() }; }, data.notice.trim() ? 'تم نشر الإعلان' : 'تم إخفاء الإعلان');
   if (f.id === 'settings') {
     save(c => { c.settings = { ...c.settings, insideFee: Number(data.insideFee), outsideFee: Number(data.outsideFee), whatsapp: data.whatsapp, whatsapp2: data.whatsapp2 }; }, 'تم حفظ الإعدادات');
   }
