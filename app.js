@@ -681,7 +681,11 @@ function render() {
   if (location.hash === '#admin' && user && !codes) loadCodes();
   wasOpen = isOpen();
   view.innerHTML = location.hash === '#admin' ? adminPage() : location.hash === '#cart' ? cartPage() : location.hash === '#blend' ? blendPage() : location.hash === '#track' ? trackPage() : shopPage();
-  document.getElementById('count').textContent = lines().reduce((a, l) => a + l.qty, 0);
+  const n = lines().reduce((a, l) => a + l.qty, 0);
+  document.getElementById('count').textContent = n;
+  const bar = document.getElementById('cartbar'), show = n > 0 && !['#cart', '#admin'].includes(location.hash);
+  bar.hidden = !show; document.body.classList.toggle('hascart', show);
+  if (show) { document.getElementById('cbn').textContent = n; document.getElementById('cbt').textContent = money(lines().reduce((t, l) => t + l.total, 0)); }
 }
 
 const actions = {
