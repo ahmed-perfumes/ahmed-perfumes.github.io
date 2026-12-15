@@ -10,7 +10,7 @@ const BOTTLES60 = [
   'data:image/jpeg;base64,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',
 ];
 // لون ثابت لكل عطر، لا يتغير عند تعديل القائمة
-const photo = p => Number(section(p.s)?.size) === 60 ? BOTTLES60[[...p.id].reduce((t, c) => t + c.charCodeAt(0), 0) % BOTTLES60.length] : 'bottle.jpg';
+const photo = p => p.img ? p.img : Number(section(p.s)?.size) === 60 ? BOTTLES60[[...p.id].reduce((t, c) => t + c.charCodeAt(0), 0) % BOTTLES60.length] : 'bottle.jpg';
 const view = document.getElementById('view');
 
 // ---------- تثبيت التطبيق ----------
@@ -177,7 +177,7 @@ function changeQty(id, d) {
 // ---------- صفحة المتجر ----------
 const card = p => {
   const s = section(p.s);
-  return `<article class="card"><img src="${photo(p)}" alt="" loading="lazy"><h3>${p.hot ? '⭐ ' : ''}${esc(p.n)}</h3>
+  return `<article class="card"><img src="${esc(photo(p))}" alt="" loading="lazy" onerror="this.onerror=null;this.src='bottle.jpg'"><h3>${p.hot ? '⭐ ' : ''}${esc(p.n)}</h3>
     <div class="accent">${esc(s.name)}</div><div class="muted">${esc(s.size)} مل · <b>${money(s.price)}</b></div>${!p.out && p.q != null && p.q <= 3 ? `<div class="accent">بقي ${p.q} فقط</div>` : ''}
     <button class="primary" data-act="add" data-id="${esc(p.id)}"${p.out ? ' disabled' : ''}>${p.out ? 'غير متوفر' : cart[p.id] ? `في السلة (${cart[p.id]}) +` : 'أضف إلى السلة'}</button></article>`;
 };
@@ -206,7 +206,8 @@ function shopPage() {
     <div class="row">${waButtons('واتساب', chat)}</div>
     <div class="chips">${chips}</div>
     <input type="search" id="q" aria-label="ابحث باسم العطر" placeholder="ابحث باسم العطر…" value="${esc(ui.q)}">
-    <div id="list">${shopList()}</div>`;
+    <div id="list">${shopList()}</div>
+    ${(st.reviews || []).length ? `<h2>قالوا عن عطورنا</h2>${st.reviews.map(r => `<blockquote class="note">“${esc(r.t)}”<div class="accent">— ${esc(r.n)}</div></blockquote>`).join('')}` : ''}`;
 }
 
 // ---------- السلة والطلب ----------
@@ -344,20 +345,29 @@ function watchOrders() {
 let audio = null;
 const unlockAudio = () => { try { audio ||= new AudioContext(); audio.resume(); } catch {} };
 document.addEventListener('click', unlockAudio);
+let ringer = null;
+const stopRing = () => { if (ringer) { clearInterval(ringer); ringer = null; document.title = 'عطور أحمد المركزة'; } };
+document.addEventListener('click', stopRing);
+document.addEventListener('touchstart', stopRing, { passive: true });
 function alertOrder(o) {
-  toast('🔔 طلب جديد رقم ' + o.n + ' من ' + o.name);
+  toast('🔔 طلب جديد رقم ' + o.n + ' من ' + o.name + ' (المس الشاشة لإيقاف الرنين)');
   document.title = '🔔 طلب جديد ' + o.n;
+  chime();
+  // يتكرر الرنين كل 8 ثوان حتى تلمس الشاشة
+  if (!ringer) ringer = setInterval(chime, 8000);
+}
+function chime() {
   try { navigator.vibrate?.([300, 150, 300]); } catch {}
   try {
     if (!audio) return;
-    [0, 0.25, 0.5].forEach(t => {
+    [0, 0.25, 0.5, 0.9, 1.15, 1.4].forEach(t => {
       const osc = audio.createOscillator(), g = audio.createGain();
       osc.frequency.value = t === 0.5 ? 1175 : 880; g.gain.value = 0.3;
       osc.connect(g); g.connect(audio.destination); osc.start(audio.currentTime + t); osc.stop(audio.currentTime + t + 0.18);
     });
   } catch {}
 }
-window.addEventListener('focus', () => { document.title = 'عطور أحمد المركزة'; });
+window.addEventListener('focus', () => { stopRing(); document.title = 'عطور أحمد المركزة'; });
 function paintOrders() {
   const el = document.getElementById('olist');
   if (el && !el.contains(document.activeElement?.closest('input,textarea,select'))) el.innerHTML = orderList();
@@ -561,14 +571,26 @@ const codeWrite = async (code, fn, msg) => {
 };
 
 // ---------- الإدارة ----------
+function moveProduct(id, d) {
+  const list = adminFiltered(), i = list.findIndex(p => p.id === id), other = list[i + d];
+  if (!other) return;
+  save(c => { const a = c.products.findIndex(x => x.id === id), b = c.products.findIndex(x => x.id === other.id); if (a >= 0 && b >= 0) [c.products[a], c.products[b]] = [c.products[b], c.products[a]]; }, 'تم تغيير الترتيب');
+}
+function moveSection(id, d) {
+  const i = catalog.sections.findIndex(x => x.id === id), other = catalog.sections[i + d];
+  if (!other) return;
+  save(c => { const a = c.sections.findIndex(x => x.id === id), b = c.sections.findIndex(x => x.id === other.id); if (a >= 0 && b >= 0) [c.sections[a], c.sections[b]] = [c.sections[b], c.sections[a]]; }, 'تم تغيير الترتيب');
+}
+const adminFiltered = () => { const q = ui.aq.trim().toLowerCase(); return catalog.products.filter(p => (!ui.atier || p.s === ui.atier) && p.n.toLowerCase().includes(q)); };
 function adminList() {
-  const q = ui.aq.trim().toLowerCase();
-  const all = catalog.products.filter(p => (!ui.atier || p.s === ui.atier) && p.n.toLowerCase().includes(q));
+  const all = adminFiltered();
   const secs = catalog.sections.map(s => [s.id, s.name]);
   const rows = all.slice(0, ui.alimit).map(p => `<div class="row line" data-row="${esc(p.id)}">
     <input class="grow" data-edit="n" value="${esc(p.n)}" aria-label="اسم العطر">
+    <input class="grow" data-edit="img" dir="ltr" placeholder="صورة: photos/اسم.jpg أو رابط https" value="${esc(p.img || '')}" aria-label="صورة العطر">
     <select class="grow" data-edit="s" aria-label="القسم">${options(secs, p.s)}</select>
     <input data-edit="q" type="number" min="0" inputmode="numeric" style="width:90px" placeholder="الكمية" value="${p.q != null ? p.q : ''}" aria-label="الكمية المتوفرة (فارغ = غير محدد)">
+    <button data-act="pUp" aria-label="أعلى">▲</button><button data-act="pDown" aria-label="أسفل">▼</button><button data-act="pTop" aria-label="إلى المقدمة">⏫</button>
     <button class="primary" data-act="saveProduct">حفظ</button>
     <button data-act="stock">${p.out ? 'غير متوفر' : 'متوفر'}</button>
     <button data-act="hot" aria-pressed="${!!p.hot}">${p.hot ? '⭐ أكثر طلباً' : '☆ عادي'}</button>
@@ -588,6 +610,7 @@ function adminPage() {
     <label class="grow">الاسم<input data-edit="name" value="${esc(s.name)}"></label>
     <label>السعر<input data-edit="price" type="number" min="0" value="${esc(s.price)}"></label>
     <label>الحجم (مل)<input data-edit="size" type="number" min="0" value="${esc(s.size)}"></label>
+    <button data-act="sUp" aria-label="أعلى">▲</button><button data-act="sDown" aria-label="أسفل">▼</button>
     <button class="primary" data-act="saveSection">حفظ</button>
     <button class="danger" data-act="delSection">${ui.confirm === s.id ? 'اضغط للتأكيد' : 'حذف'}</button></div>`).join('');
   return `<div class="row"><h1 class="grow">إدارة المتجر</h1>${DEMO ? '' : '<button data-act="logout">خروج</button>'}</div>
@@ -604,6 +627,9 @@ function adminPage() {
       <select class="grow" id="atier" aria-label="تصفية حسب القسم">${options([['', 'كل الأقسام'], ...secs], ui.atier)}</select></div>
       <div id="alist">${adminList()}</div></section>
     <section class="panel"><h2>الأقسام والأسعار</h2>${secRows}<button data-act="addSection">+ قسم جديد</button></section>
+    <form class="panel" id="reviews"><h2>آراء الزبائن</h2>
+      <label>كل رأي في سطر بالشكل: الاسم | النص (اتركه فارغاً لإخفاء القسم)<textarea name="reviews" rows="5" placeholder="علي | عطر ثابت وريحته حلوة">${esc((st.reviews || []).map(r => r.n + ' | ' + r.t).join('\n'))}</textarea></label>
+      <button class="primary">حفظ</button></form>
     <form class="panel" id="notice"><h2>الإعلان أعلى المتجر</h2>
       <label>النص (اتركه فارغاً لإخفائه)<textarea name="notice" rows="2" maxlength="200" placeholder="مثلاً: توصيل مجاني هذا الأسبوع">${esc(st.notice || '')}</textarea></label>
       <button class="primary">حفظ الإعلان</button></form>
@@ -746,13 +772,21 @@ const actions = {
   saveProduct: (_, row) => {
     const id = row.dataset.row, n = row.querySelector('[data-edit=n]').value.trim(), s = row.querySelector('[data-edit=s]').value;
     if (!n) return toast('اكتب اسم العطر.', true);
+    const img = row.querySelector('[data-edit=img]').value.trim();
+    if (img && !(/^https:\/\/\S{4,480}$/.test(img) || (/^[\w\-\/.]{3,120}\.(jpe?g|png|webp)$/i.test(img) && !img.includes('..') && !img.startsWith('/')))) return toast('الصورة: اكتب مساراً مثل photos/hirsh.jpg أو رابط يبدأ بـ https.', true);
     const qv = row.querySelector('[data-edit=q]').value.trim(), q = qv === '' ? null : Math.max(0, Math.floor(Number(qv)) || 0);
     save(c => {
       const p = c.products.find(x => x.id === id); if (!p) return;
       Object.assign(p, { n, s });
+      if (img) p.img = img; else delete p.img;
       if (q == null) delete p.q; else { p.q = q; p.out = q === 0; }
     }, 'تم حفظ ' + n);
   },
+  pUp: (_, row) => moveProduct(row.dataset.row, -1),
+  pDown: (_, row) => moveProduct(row.dataset.row, 1),
+  pTop: (_, row) => { const id = row.dataset.row; save(c => { const i = c.products.findIndex(x => x.id === id); if (i > 0) c.products.unshift(...c.products.splice(i, 1)); }, 'نُقل العطر إلى المقدمة'); },
+  sUp: (_, row) => moveSection(row.dataset.row, -1),
+  sDown: (_, row) => moveSection(row.dataset.row, 1),
   stock: (_, row) => {
     const id = row.dataset.row;
     save(c => { const p = c.products.find(x => x.id === id); if (p) p.out = !p.out; }, 'تم تغيير الحالة');
@@ -838,6 +872,11 @@ view.addEventListener('submit', async e => {
     if (!/^[A-Z0-9_-]{3,20}$/.test(code) || !(pct >= 1 && pct <= 100)) return toast('الكود بالإنجليزية (3 إلى 20 حرفاً) والنسبة من 1 إلى 100.', true);
     codeWrite(code, () => fb.fs.setDoc(fb.fs.doc(fb.db, 'codes', code), { pct, on: true }), 'تمت إضافة الكود ' + code);
     f.reset();
+  }
+  if (f.id === 'reviews') {
+    const list = data.reviews.split('\n').map(l => l.split('|')).filter(a => a.length >= 2 && a[0].trim() && a.slice(1).join('|').trim())
+      .slice(0, 12).map(a => ({ n: a[0].trim().slice(0, 40), t: a.slice(1).join('|').trim().slice(0, 200) }));
+    save(c => { c.settings = { ...c.settings, reviews: list }; }, list.length ? 'تم حفظ ' + list.length + ' رأي' : 'تم إخفاء قسم الآراء');
   }
   if (f.id === 'notice') save(c => { c.settings = { ...c.settings, notice: data.notice.trim() }; }, data.notice.trim() ? 'تم نشر الإعلان' : 'تم إخفاء الإعلان');
   if (f.id === 'settings') {

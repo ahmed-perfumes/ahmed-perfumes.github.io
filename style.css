@@ -48,3 +48,4 @@ footer a{color:#F6ECF2;padding:12px}
 .phones{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
 .adminlink{font-size:13px;color:#B7A9B2!important}
 nav a[href="#cart"]{background:#C62828;border-color:#C62828;color:#fff}
+blockquote.note{margin:8px 0}
