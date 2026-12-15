@@ -37,8 +37,9 @@ const store = {
 
 let catalog = null, user = null, fb = null;
 let cart = store.get('cart') || {};
+let favs = store.get('fav') || [];
 const form = { name: '', phone: '', zone: '', gov: '', address: '', ...store.get('me') };
-const ui = { code: null, codeMsg: '', q: '', tier: '', limit: 18, error: '', done: null, aq: '', atier: '', alimit: 30, confirm: '', sending: false, oq: '', olimit: 30, edit: null };
+const ui = { favOnly: false, code: null, codeMsg: '', q: '', tier: '', limit: 18, error: '', done: null, aq: '', atier: '', alimit: 30, confirm: '', sending: false, oq: '', olimit: 30, edit: null };
 const STATUS = { new: 'جديد', shipped: 'قيد التوصيل', delivered: 'تم التسليم', returned: 'مُرجَع', cancelled: 'ملغى' };
 let orders = null, ordersError = false, stopOrders = null, month = null, stopMonth = null;
 const tracking = { n: store.get('lastOrder') || '', result: '' };
@@ -177,18 +178,18 @@ function changeQty(id, d) {
 // ---------- صفحة المتجر ----------
 const card = p => {
   const s = section(p.s);
-  return `<article class="card"><img src="${esc(photo(p))}" alt="" loading="lazy" onerror="this.onerror=null;this.src='bottle.jpg'"><h3>${p.hot ? '⭐ ' : ''}${esc(p.n)}</h3>
+  return `<article class="card"><button class="heart" data-act="fav" data-id="${esc(p.id)}" aria-label="المفضلة" aria-pressed="${favs.includes(p.id)}">${favs.includes(p.id) ? '❤️' : '🤍'}</button><img src="${esc(photo(p))}" alt="" loading="lazy" onerror="this.onerror=null;this.src='bottle.jpg'"><h3>${p.hot ? '⭐ ' : ''}${esc(p.n)}</h3>
     <div class="accent">${esc(s.name)}</div><div class="muted">${esc(s.size)} مل · <b>${money(s.price)}</b></div>${!p.out && p.q != null && p.q <= 3 ? `<div class="accent">بقي ${p.q} فقط</div>` : ''}
     ${cart[p.id] && !p.out ? `<div class="qtyrow"><button data-act="sub" data-id="${esc(p.id)}" aria-label="إلغاء إضافة واحدة">−</button><span><b>🛒 ${cart[p.id]}</b></span><button class="primary" data-act="add" data-id="${esc(p.id)}" aria-label="إضافة أخرى">+</button></div>`
       : `<button class="primary" data-act="add" data-id="${esc(p.id)}"${p.out ? ' disabled' : ''}>${p.out ? 'غير متوفر' : 'أضف إلى السلة'}</button>`}</article>`;
 };
 function shopList() {
   const q = ui.q.trim().toLowerCase();
-  const all = catalog.products.filter(p => (!ui.tier || p.s === ui.tier) && p.n.toLowerCase().includes(q) && section(p.s));
-  const hot = !ui.tier && !q ? catalog.products.filter(p => p.hot && !p.out && section(p.s)) : [];
+  const all = catalog.products.filter(p => (!ui.tier || p.s === ui.tier) && (!ui.favOnly || favs.includes(p.id)) && p.n.toLowerCase().includes(q) && section(p.s));
+  const hot = !ui.tier && !q && !ui.favOnly ? catalog.products.filter(p => p.hot && !p.out && section(p.s)) : [];
   return `${hot.length ? `<h2>⭐ الأكثر طلباً</h2><div class="grid">${hot.map(card).join('')}</div><h2>كل العطور</h2>` : ''}
     <div class="grid">${all.slice(0, ui.limit).map(card).join('')}</div>
-    ${all.length ? '' : '<p class="muted center">لا يوجد عطر يطابق البحث.</p>'}
+    ${all.length ? '' : `<p class="muted center">${ui.favOnly ? 'لم تضف عطوراً للمفضلة بعد. اضغط 🤍 على أي عطر.' : 'لا يوجد عطر يطابق البحث.'}</p>`}
     ${all.length > ui.limit ? `<button data-act="more">عرض المزيد (بقي ${all.length - ui.limit})</button>` : ''}`;
 }
 function shopPage() {
@@ -201,11 +202,12 @@ function shopPage() {
     <div class="muted">التوصيل داخل بلد ${money(st.insideFee)}، وباقي المناطق والمحافظات ${money(st.outsideFee)} · الدفع عند الاستلام</div></div>
     ${st.notice ? `<div class="note" role="status">📢 ${esc(st.notice)}</div>` : ''}
     ${closedNote()}
+    ${(() => { const d = product(st.pick); return d && !d.out && section(d.s) ? `<h2>🌟 عطر اليوم</h2><div class="pick">${card(d)}</div>` : ''; })()}
     <div class="row"><a class="btn gold grow" href="#blend">✨ اصنع خلطتك الخاصة</a><a class="btn grow" href="#track">تتبع طلبك</a></div>
     ${installBox()}
     <button data-act="share">📤 شارك المتجر مع أصدقائك</button>
     <div class="row">${waButtons('واتساب', chat)}</div>
-    <div class="chips">${chips}</div>
+    <div class="chips">${chips}<button class="${ui.favOnly ? 'primary' : ''}" data-act="favOnly" aria-pressed="${ui.favOnly}">❤️ المفضلة${favs.length ? ' (' + favs.length + ')' : ''}</button></div>
     <input type="search" id="q" aria-label="ابحث باسم العطر" placeholder="ابحث باسم العطر…" value="${esc(ui.q)}">
     <div id="list">${shopList()}</div>
     ${(st.reviews || []).length ? `<h2>قالوا عن عطورنا</h2>${st.reviews.map(r => `<blockquote class="note">“${esc(r.t)}”<div class="accent">— ${esc(r.n)}</div></blockquote>`).join('')}` : ''}`;
@@ -631,6 +633,10 @@ function adminPage() {
     <form class="panel" id="reviews"><h2>آراء الزبائن</h2>
       <label>كل رأي في سطر بالشكل: الاسم | النص (اتركه فارغاً لإخفاء القسم)<textarea name="reviews" rows="5" placeholder="علي | عطر ثابت وريحته حلوة">${esc((st.reviews || []).map(r => r.n + ' | ' + r.t).join('\n'))}</textarea></label>
       <button class="primary">حفظ</button></form>
+    <form class="panel" id="pick"><h2>عطر اليوم</h2>
+      <label>اكتب اسم العطر واختره من القائمة (اتركه فارغاً لإخفائه)<input name="pick" list="pickList" autocomplete="off" value="${esc(product(st.pick) ? product(st.pick).n + ' | ' + (section(product(st.pick).s)?.name || '') : '')}"></label>
+      <datalist id="pickList">${catalog.products.filter(p => section(p.s)).map(p => `<option value="${esc(p.n + ' | ' + section(p.s).name)}">`).join('')}</datalist>
+      <button class="primary">حفظ</button></form>
     <form class="panel" id="notice"><h2>الإعلان أعلى المتجر</h2>
       <label>النص (اتركه فارغاً لإخفائه)<textarea name="notice" rows="2" maxlength="200" placeholder="مثلاً: توصيل مجاني هذا الأسبوع">${esc(st.notice || '')}</textarea></label>
       <button class="primary">حفظ الإعلان</button></form>
@@ -659,6 +665,8 @@ function render() {
 
 const actions = {
   reload: () => location.reload(),
+  fav: id => { favs = favs.includes(id) ? favs.filter(x => x !== id) : [...favs, id]; store.set('fav', favs); render(); },
+  favOnly: () => { ui.favOnly = !ui.favOnly; render(); },
   add: id => changeQty(id, 1),
   sub: id => changeQty(id, -1),
   dec: id => changeQty(id, -1),
@@ -879,6 +887,11 @@ view.addEventListener('submit', async e => {
     const list = data.reviews.split('\n').map(l => l.split('|')).filter(a => a.length >= 2 && a[0].trim() && a.slice(1).join('|').trim())
       .slice(0, 12).map(a => ({ n: a[0].trim().slice(0, 40), t: a.slice(1).join('|').trim().slice(0, 200) }));
     save(c => { c.settings = { ...c.settings, reviews: list }; }, list.length ? 'تم حفظ ' + list.length + ' رأي' : 'تم إخفاء قسم الآراء');
+  }
+  if (f.id === 'pick') {
+    const v = data.pick.trim(), p = catalog.products.find(x => section(x.s) && x.n + ' | ' + section(x.s).name === v);
+    if (v && !p) return toast('اختر العطر من القائمة المنسدلة.', true);
+    save(c => { c.settings = { ...c.settings, pick: p ? p.id : '' }; }, p ? 'عطر اليوم: ' + p.n : 'تم إخفاء عطر اليوم');
   }
   if (f.id === 'notice') save(c => { c.settings = { ...c.settings, notice: data.notice.trim() }; }, data.notice.trim() ? 'تم نشر الإعلان' : 'تم إخفاء الإعلان');
   if (f.id === 'settings') {
