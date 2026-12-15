@@ -166,6 +166,8 @@ function totals() {
   return { sub, disc, fee, free, all: after + fee };
 }
 function changeQty(id, d) {
+  const pr = product(id);
+  if (d > 0 && pr && pr.q != null && (cart[id] || 0) + d > pr.q) return toast('المتوفر من هذا العطر ' + pr.q + ' فقط.', true);
   cart[id] = (cart[id] || 0) + d;
   if (cart[id] <= 0) delete cart[id];
   store.set('cart', cart);
@@ -176,7 +178,7 @@ function changeQty(id, d) {
 const card = p => {
   const s = section(p.s);
   return `<article class="card"><img src="${photo(p)}" alt="" loading="lazy"><h3>${p.hot ? '⭐ ' : ''}${esc(p.n)}</h3>
-    <div class="accent">${esc(s.name)}</div><div class="muted">${esc(s.size)} مل · <b>${money(s.price)}</b></div>
+    <div class="accent">${esc(s.name)}</div><div class="muted">${esc(s.size)} مل · <b>${money(s.price)}</b></div>${!p.out && p.q != null && p.q <= 3 ? `<div class="accent">بقي ${p.q} فقط</div>` : ''}
     <button class="primary" data-act="add" data-id="${esc(p.id)}"${p.out ? ' disabled' : ''}>${p.out ? 'غير متوفر' : cart[p.id] ? `في السلة (${cart[p.id]}) +` : 'أضف إلى السلة'}</button></article>`;
 };
 function shopList() {
@@ -457,10 +459,10 @@ function summary() {
   const day = sold.filter(o => o.at?.toDate?.().toDateString() === today);
   const count = {};
   sold.forEach(o => o.items.forEach(i => { const name = String(i.id).startsWith('b:') ? 'خلطة خاصة' : i.name + ' (' + i.sec + ')'; count[name] = (count[name] || 0) + i.qty; }));
-  const top = Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const top = Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, 10);
   const box = (label, list) => `<div class="total"><span>${label}: ${list.length} طلب</span><b>${money(list.reduce((t, o) => t + sum(o), 0))}</b></div>`;
   return box('اليوم', day) + box('هذا الشهر', sold) +
-    `<div><b>الأكثر طلباً هذا الشهر</b>${top.map(([n, q]) => `<div>- ${esc(n)} × ${q}</div>`).join('') || '<p class="muted">لا توجد مبيعات بعد.</p>'}</div>`;
+    `<div><b>الأكثر طلباً هذا الشهر</b>${top.map(([n, q], i) => `<div>${i + 1}. ${esc(n)} × ${q}</div>`).join('') || '<p class="muted">لا توجد مبيعات بعد.</p>'}</div>`;
 }
 function watchMonth() {
   if (stopMonth) stopMonth();
@@ -513,6 +515,26 @@ async function readBackup(file) {
   } catch (e) { console.error(e); restoring = null; toast('هذا ليس ملف نسخة احتياطية صالحاً.', true); }
   render();
 }
+const intl = ph => { let d = String(ph).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g, ''); if (d.startsWith('0')) d = '964' + d.slice(1); return d; };
+let custs = null;
+async function loadCusts() {
+  try {
+    const by = {};
+    (await allOrders()).filter(o => o.status !== 'cancelled' && o.status !== 'returned').forEach(o => {
+      const k = intl(o.phone), c = by[k] || (by[k] = { k, name: o.name, n: 0, t: 0, last: '' });
+      c.n++; c.t += sum(o) + o.fee; if (o.at > c.last) { c.last = o.at; c.name = o.name; }
+    });
+    custs = Object.values(by).sort((a, b) => b.n - a.n || b.t - a.t);
+  } catch (e) { console.error(e); custs = []; toast('تعذر تحميل الزبائن.', true); }
+  const el = document.getElementById('custs'); if (el) el.innerHTML = custList();
+}
+function custList() {
+  if (DEMO) return '<p class="muted">القائمة تعمل بعد ربط قاعدة البيانات.</p>';
+  if (!custs) return '<button data-act="custs">عرض الزبائن</button>';
+  return `<p class="muted">${custs.length} زبون · الأوفى أولاً</p>` + custs.slice(0, 40).map(c => `<div class="row line"><div class="grow"><b>${esc(c.name)}</b>${c.n > 1 ? ' ⭐' : ''}
+    <div class="muted" dir="ltr">${esc(c.k)}</div><div class="muted">${c.n} طلب · ${money(c.t)} · آخر طلب ${esc(c.last.slice(0, 10))}</div></div>
+    <a class="btn green" target="_blank" rel="noopener" href="https://wa.me/${esc(c.k)}?text=${encodeURIComponent('مرحباً ' + c.name + '، معك عطور أحمد المركزة. شكراً لثقتك بنا، ولك علينا خصم خاص في طلبك القادم!')}">واتساب</a></div>`).join('') || '<p class="muted">لا يوجد زبائن بعد.</p>';
+}
 const backupPanel = () => `<section class="panel"><h2>النسخ الاحتياطي</h2>
   <button class="primary" data-act="backup">تنزيل نسخة احتياطية</button>
   <button data-act="csv">تنزيل الطلبات (ملف إكسل)</button>
@@ -546,6 +568,7 @@ function adminList() {
   const rows = all.slice(0, ui.alimit).map(p => `<div class="row line" data-row="${esc(p.id)}">
     <input class="grow" data-edit="n" value="${esc(p.n)}" aria-label="اسم العطر">
     <select class="grow" data-edit="s" aria-label="القسم">${options(secs, p.s)}</select>
+    <input data-edit="q" type="number" min="0" inputmode="numeric" style="width:90px" placeholder="الكمية" value="${p.q != null ? p.q : ''}" aria-label="الكمية المتوفرة (فارغ = غير محدد)">
     <button class="primary" data-act="saveProduct">حفظ</button>
     <button data-act="stock">${p.out ? 'غير متوفر' : 'متوفر'}</button>
     <button data-act="hot" aria-pressed="${!!p.hot}">${p.hot ? '⭐ أكثر طلباً' : '☆ عادي'}</button>
@@ -594,6 +617,7 @@ function adminPage() {
       <label>واتساب الفرع الثاني (راجي) بالصيغة الدولية<input name="whatsapp" dir="ltr" required pattern="964[0-9]{10}" value="${esc(st.whatsapp)}"></label>
       <label>واتساب الفرع الأول (أحمد)<input name="whatsapp2" dir="ltr" pattern="964[0-9]{10}" value="${esc(second())}"></label>
       <button class="primary">حفظ</button></form>
+    <section class="panel"><h2>الزبائن</h2><div id="custs">${custList()}</div></section>
     ${backupPanel()}`;
 }
 
@@ -616,6 +640,7 @@ const actions = {
   zone: id => { form.zone = id; ui.error = ''; render(); },
   order,
   backup: () => exportData('json'),
+  custs: () => loadCusts(),
   csv: () => exportData('csv'),
   noRestore: () => { restoring = null; render(); },
   restore: () => {
@@ -678,7 +703,14 @@ const actions = {
   closeOrder: () => { ui.edit = null; redrawOrders(); },
   status: async id => {
     const [n, status] = id.split(':');
+    const old = orders.find(x => x.n === Number(n));
     if (!await updateOrder(n, { status }, 'طلب ' + n + ': ' + STATUS[status])) return;
+    // المخزون: يُخصم عند التوصيل أو التسليم، ويُعاد عند الإلغاء أو الإرجاع
+    const out = x => x === 'shipped' || x === 'delivered';
+    if (old && out(old.status) !== out(status) && old.items.some(i => product(i.id)?.q != null)) {
+      const sign = out(status) ? -1 : 1;
+      save(c => old.items.forEach(i => { const p = c.products.find(x => x.id === i.id); if (p && p.q != null) { p.q = Math.max(0, p.q + sign * i.qty); p.out = p.q === 0; } }), 'تم تحديث المخزون');
+    }
     try { await fb.fs.setDoc(fb.fs.doc(fb.db, 'status', n), { status }); }
     catch (e) { console.error(e); toast('حُفظت الحالة، لكن الزبون لن يراها. انشر القواعد الجديدة.', true); }
   },
@@ -714,7 +746,12 @@ const actions = {
   saveProduct: (_, row) => {
     const id = row.dataset.row, n = row.querySelector('[data-edit=n]').value.trim(), s = row.querySelector('[data-edit=s]').value;
     if (!n) return toast('اكتب اسم العطر.', true);
-    save(c => { const p = c.products.find(x => x.id === id); if (p) Object.assign(p, { n, s }); }, 'تم حفظ ' + n);
+    const qv = row.querySelector('[data-edit=q]').value.trim(), q = qv === '' ? null : Math.max(0, Math.floor(Number(qv)) || 0);
+    save(c => {
+      const p = c.products.find(x => x.id === id); if (!p) return;
+      Object.assign(p, { n, s });
+      if (q == null) delete p.q; else { p.q = q; p.out = q === 0; }
+    }, 'تم حفظ ' + n);
   },
   stock: (_, row) => {
     const id = row.dataset.row;
