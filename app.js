@@ -179,7 +179,8 @@ const card = p => {
   const s = section(p.s);
   return `<article class="card"><img src="${esc(photo(p))}" alt="" loading="lazy" onerror="this.onerror=null;this.src='bottle.jpg'"><h3>${p.hot ? '⭐ ' : ''}${esc(p.n)}</h3>
     <div class="accent">${esc(s.name)}</div><div class="muted">${esc(s.size)} مل · <b>${money(s.price)}</b></div>${!p.out && p.q != null && p.q <= 3 ? `<div class="accent">بقي ${p.q} فقط</div>` : ''}
-    <button class="primary" data-act="add" data-id="${esc(p.id)}"${p.out ? ' disabled' : ''}>${p.out ? 'غير متوفر' : cart[p.id] ? `في السلة (${cart[p.id]}) +` : 'أضف إلى السلة'}</button></article>`;
+    ${cart[p.id] && !p.out ? `<div class="qtyrow"><button data-act="sub" data-id="${esc(p.id)}" aria-label="إلغاء إضافة واحدة">−</button><span><b>🛒 ${cart[p.id]}</b></span><button class="primary" data-act="add" data-id="${esc(p.id)}" aria-label="إضافة أخرى">+</button></div>`
+      : `<button class="primary" data-act="add" data-id="${esc(p.id)}"${p.out ? ' disabled' : ''}>${p.out ? 'غير متوفر' : 'أضف إلى السلة'}</button>`}</article>`;
 };
 function shopList() {
   const q = ui.q.trim().toLowerCase();
@@ -659,6 +660,7 @@ function render() {
 const actions = {
   reload: () => location.reload(),
   add: id => changeQty(id, 1),
+  sub: id => changeQty(id, -1),
   dec: id => changeQty(id, -1),
   more: () => { ui.limit += 18; render(); },
   amore: () => { ui.alimit += 30; render(); },

@@ -49,3 +49,5 @@ footer a{color:#F6ECF2;padding:12px}
 .adminlink{font-size:13px;color:#B7A9B2!important}
 nav a[href="#cart"]{background:#C62828;border-color:#C62828;color:#fff}
 blockquote.note{margin:8px 0}
+
+.qtyrow{display:flex;gap:6px;align-items:stretch}.qtyrow span{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;font-size:.85rem}.qtyrow button{flex:0 0 44px;width:44px;padding:0}
