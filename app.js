@@ -69,7 +69,7 @@ async function start() {
   try {
     const base = 'https://www.gstatic.com/firebasejs/10.12.2/';
     const [app, fs, au] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-firestore.js'), import(base + 'firebase-auth.js')]);
-    const instance = app.initializeApp(config);
+    const instance = app.initializeApp({ ...config, messagingSenderId: config.messagingSenderId || String(config.appId).split(':')[1] });
     const db = fs.getFirestore(instance);
     fb = { app: instance, fs, au, db, auth: au.getAuth(instance), ref: fs.doc(db, 'shop', 'catalog') };
     au.onAuthStateChanged(fb.auth, u => { user = u; codes = null; watchChats(); watchOrders(); watchMonth(); if (catalog && location.hash === '#admin') render(); });
@@ -504,7 +504,7 @@ function watchMonth() {
 
 // ---------- الإشعارات ----------
 // المفتاح العام (VAPID) من Firebase → Project settings → Cloud Messaging → Web Push certificates
-const VAPID = '';
+const VAPID = 'BBarFwS9BNRmPOOWpEsygwGpEcW9x4ddQUwAdgzLklUto1sBXD5dNUV34oXjxIGJCp18oYd-lTq7oDRu6ZfNoCw';
 const pushOk = () => 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window && !DEMO && VAPID;
 const pushBox = () => pushOk() && Notification.permission === 'default'
   ? (installed() && !store.get('pushAsked')
