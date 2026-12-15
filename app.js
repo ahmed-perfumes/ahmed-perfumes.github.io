@@ -360,29 +360,23 @@ function watchOrders() {
 let audio = null;
 const unlockAudio = () => { try { audio ||= new AudioContext(); audio.resume(); } catch {} };
 document.addEventListener('click', unlockAudio);
-let ringer = null;
-const stopRing = () => { if (ringer) { clearInterval(ringer); ringer = null; document.title = 'عطور أحمد المركزة'; } };
-document.addEventListener('click', stopRing);
-document.addEventListener('touchstart', stopRing, { passive: true });
 function alertOrder(o) {
-  toast('🔔 طلب جديد رقم ' + o.n + ' من ' + o.name + ' (المس الشاشة لإيقاف الرنين)');
+  toast('🔔 طلب جديد رقم ' + o.n + ' من ' + o.name);
   document.title = '🔔 طلب جديد ' + o.n;
   chime();
-  // يتكرر الرنين كل 8 ثوان حتى تلمس الشاشة
-  if (!ringer) ringer = setInterval(chime, 8000);
 }
 function chime() {
   try { navigator.vibrate?.([300, 150, 300]); } catch {}
   try {
     if (!audio) return;
-    [0, 0.25, 0.5, 0.9, 1.15, 1.4].forEach(t => {
+    [0, 0.25, 0.5].forEach(t => {
       const osc = audio.createOscillator(), g = audio.createGain();
       osc.frequency.value = t === 0.5 ? 1175 : 880; g.gain.value = 0.3;
       osc.connect(g); g.connect(audio.destination); osc.start(audio.currentTime + t); osc.stop(audio.currentTime + t + 0.18);
     });
   } catch {}
 }
-window.addEventListener('focus', () => { stopRing(); document.title = 'عطور أحمد المركزة'; });
+window.addEventListener('focus', () => { document.title = 'عطور أحمد المركزة'; });
 function paintOrders() {
   const el = document.getElementById('olist');
   if (el && !el.contains(document.activeElement?.closest('input,textarea,select'))) el.innerHTML = orderList();
@@ -567,7 +561,7 @@ function watchChats() {
   if (!user || DEMO) return;
   stopChats = fb.fs.onSnapshot(fb.fs.query(fb.fs.collection(fb.db, 'chats'), fb.fs.orderBy('at', 'desc'), fb.fs.limit(40)), snap => {
     chats = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    if (chatsReady) snap.docChanges().filter(c => c.type !== 'removed' && c.doc.data().new && c.doc.id !== ui.chatOpen).forEach(c => { toast('💬 رسالة جديدة من ' + c.doc.data().name + ' (المس الشاشة لإيقاف الرنين)'); chime(); if (!ringer) ringer = setInterval(chime, 8000); });
+    if (chatsReady) snap.docChanges().filter(c => c.type !== 'removed' && c.doc.data().new && c.doc.id !== ui.chatOpen).forEach(c => { toast('💬 رسالة جديدة من ' + c.doc.data().name); chime(); });
     chatsReady = true; paintChats();
   }, e => { console.error(e); chats = []; paintChats(); });
 }
