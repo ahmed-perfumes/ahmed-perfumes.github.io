@@ -71,8 +71,8 @@ async function start() {
     const [app, fs, au] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-firestore.js'), import(base + 'firebase-auth.js')]);
     const instance = app.initializeApp(config);
     const db = fs.getFirestore(instance);
-    fb = { fs, au, db, auth: au.getAuth(instance), ref: fs.doc(db, 'shop', 'catalog') };
-    au.onAuthStateChanged(fb.auth, u => { user = u; codes = null; watchOrders(); watchMonth(); if (catalog && location.hash === '#admin') render(); });
+    fb = { app: instance, fs, au, db, auth: au.getAuth(instance), ref: fs.doc(db, 'shop', 'catalog') };
+    au.onAuthStateChanged(fb.auth, u => { user = u; codes = null; watchChats(); watchOrders(); watchMonth(); if (catalog && location.hash === '#admin') render(); });
     fs.onSnapshot(fb.ref, snap => {
       // قبل أول حفظ من الإدارة تُعرض القائمة الأصلية
       catalog = snap.exists() ? snap.data() : clone(seed);
@@ -205,6 +205,8 @@ function shopPage() {
     ${(() => { const d = product(st.pick); return d && !d.out && section(d.s) ? `<h2>🌟 عطر اليوم</h2><div class="pick">${card(d)}</div>` : ''; })()}
     ${(() => { const lc = store.get('lastCart'); return lc && Object.keys(lc).length && !Object.keys(cart).length ? '<button class="gold" data-act="reorder">🔁 اطلب مثل المرة السابقة</button>' : ''; })()}
     <div class="row"><a class="btn gold grow" href="#blend">✨ اصنع خلطتك الخاصة</a><a class="btn grow" href="#track">تتبع طلبك</a></div>
+    <a class="btn grow" href="#chat">💬 خدمة العملاء (دردشة)</a>
+    ${pushBox()}
     ${installBox()}
     <button data-act="share">📤 شارك المتجر مع أصدقائك</button>
     <div class="row">${waButtons('واتساب', chat)}</div>
@@ -500,6 +502,101 @@ function watchMonth() {
   }, e => console.error(e));
 }
 
+// ---------- الإشعارات ----------
+// المفتاح العام (VAPID) من Firebase → Project settings → Cloud Messaging → Web Push certificates
+const VAPID = '';
+const pushOk = () => 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window && !DEMO && VAPID;
+const pushBox = () => pushOk() && Notification.permission === 'default'
+  ? (installed() && !store.get('pushAsked')
+    ? `<div class="panel center"><h2>🔔 الإشعارات</h2><p>هل تريد السماح لتطبيق <b>عطور أحمد المركزة</b> بإرسال إشعارات إليك بالعروض والأخبار الجديدة؟</p>
+      <div class="row"><button class="primary grow" data-act="pushYes">نعم، اسمح</button><button class="grow" data-act="pushLater">لاحقاً</button></div></div>`
+    : '<button data-act="pushYes">🔔 فعّل إشعارات العروض</button>')
+  : '';
+async function enablePush() {
+  try {
+    store.set('pushAsked', 1);
+    if (await Notification.requestPermission() !== 'granted') return render();
+    const mod = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js');
+    const reg = await navigator.serviceWorker.ready;
+    const token = await mod.getToken(mod.getMessaging(fb.app), { vapidKey: VAPID, serviceWorkerRegistration: reg });
+    toast(token ? 'تم تفعيل الإشعارات 🔔' : 'تعذر تفعيل الإشعارات.', !token);
+    if (token) mod.onMessage(mod.getMessaging(fb.app), m => toast('🔔 ' + (m.notification?.title || '') + ' ' + (m.notification?.body || '')));
+  } catch (e) { console.error(e); toast('تعذر تفعيل الإشعارات.', true); }
+  render();
+}
+
+// ---------- الدردشة ----------
+let cm = [], stopCm = null, cmFor = '';
+const cid = () => { let c = store.get('cid'); if (!c || c.length < 20) { c = [...crypto.getRandomValues(new Uint8Array(24))].map(x => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join(''); store.set('cid', c); } return c; };
+const hhmm = m => { const d = m.at?.toDate?.(); return d ? d.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' }) : ''; };
+const bubbles = (list, mine) => list.map(m => `<div class="bub ${m.f === mine ? 'me' : 'other'}"><div>${esc(m.t)}</div><small>${hhmm(m)}</small></div>`).join('') || '<p class="muted center">اكتب رسالتك وسنرد عليك بأقرب وقت.</p>';
+function chatPage() {
+  if (DEMO) return '<div class="panel center"><h1>خدمة العملاء</h1><p class="muted">الدردشة تعمل بعد ربط قاعدة البيانات.</p><a class="btn" href="#">رجوع</a></div>';
+  const name = store.get('chatName') || form.name || '';
+  return `<div class="panel"><div class="row"><h1 class="grow">💬 خدمة العملاء</h1><a class="btn" href="#">رجوع</a></div>
+    <div class="muted">نرد عليك داخل هذه الصفحة. للأمور المستعجلة تواصل معنا على واتساب. لا تشارك رابط الصفحة مع أحد.</div>
+    <div id="msgs" class="msgs" aria-live="polite">${bubbles(cm, 'c')}</div>
+    <form id="chatform"><input name="name" placeholder="اسمك" maxlength="60" value="${esc(name)}" ${name ? 'hidden' : 'required'}>
+      <div class="row"><input class="grow" name="text" id="ctext" maxlength="500" autocomplete="off" placeholder="اكتب رسالتك…" required><button class="primary">إرسال</button></div></form></div>`;
+}
+function startChat() {
+  const box = document.getElementById('msgs'); if (box) box.scrollTop = box.scrollHeight;
+  if (stopCm || DEMO || !fb) return;
+  cmFor = cid();
+  stopCm = fb.fs.onSnapshot(fb.fs.query(fb.fs.collection(fb.db, 'chats', cmFor, 'm'), fb.fs.orderBy('at')), snap => {
+    cm = snap.docs.map(d => d.data());
+    const el = document.getElementById('msgs');
+    if (el) { el.innerHTML = bubbles(cm, 'c'); el.scrollTop = el.scrollHeight; }
+  }, e => console.error(e));
+}
+function stopChat() { if (stopCm) { stopCm(); stopCm = null; cm = []; } }
+async function sendChat(data) {
+  const t = String(data.text || '').trim().slice(0, 500), name = String(data.name || store.get('chatName') || form.name || 'زبون').trim().slice(0, 60);
+  if (!t) return;
+  store.set('chatName', name);
+  const c = cid(), b = fb.fs.writeBatch(fb.db);
+  b.set(fb.fs.doc(fb.fs.collection(fb.db, 'chats', c, 'm')), { f: 'c', t, at: fb.fs.serverTimestamp() });
+  b.set(fb.fs.doc(fb.db, 'chats', c), { name, last: t.slice(0, 100), at: fb.fs.serverTimestamp(), new: true });
+  try { await b.commit(); } catch (e) { console.error(e); toast('تعذر الإرسال. تأكد من الإنترنت.', true); }
+}
+// الإدارة: قائمة المحادثات + محادثة مفتوحة
+let chats = null, stopChats = null, am = [], stopAm = null, chatsReady = false;
+function watchChats() {
+  if (stopChats) stopChats();
+  stopChats = null; chats = null; chatsReady = false; closeAdminChat();
+  if (!user || DEMO) return;
+  stopChats = fb.fs.onSnapshot(fb.fs.query(fb.fs.collection(fb.db, 'chats'), fb.fs.orderBy('at', 'desc'), fb.fs.limit(40)), snap => {
+    chats = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    if (chatsReady) snap.docChanges().filter(c => c.type !== 'removed' && c.doc.data().new && c.doc.id !== ui.chatOpen).forEach(c => { toast('💬 رسالة جديدة من ' + c.doc.data().name + ' (المس الشاشة لإيقاف الرنين)'); chime(); if (!ringer) ringer = setInterval(chime, 8000); });
+    chatsReady = true; paintChats();
+  }, e => { console.error(e); chats = []; paintChats(); });
+}
+function closeAdminChat() { if (stopAm) stopAm(); stopAm = null; am = []; ui.chatOpen = ''; }
+function chatPanel() {
+  if (DEMO) return '<p class="muted">الدردشة تعمل بعد ربط قاعدة البيانات.</p>';
+  if (ui.chatOpen) {
+    const c = (chats || []).find(x => x.id === ui.chatOpen);
+    return `<div class="row"><button data-act="chatBack">← المحادثات</button><b class="grow">${esc(c?.name || 'زبون')}</b><button class="danger" data-act="chatDel">${ui.confirm === 'chat' ? 'اضغط للتأكيد' : 'حذف'}</button></div>
+      <div id="amsgs" class="msgs">${bubbles(am, 'a')}</div>
+      <form id="achat"><div class="row"><input class="grow" name="text" maxlength="500" autocomplete="off" placeholder="اكتب ردك…" required><button class="primary">رد</button></div></form>`;
+  }
+  if (!chats) return '<p class="muted">جارٍ التحميل…</p>';
+  return chats.map(c => `<div class="row line" data-chat="${esc(c.id)}"><div class="grow"><b>${c.new ? '🔴 ' : ''}${esc(c.name)}</b><div class="muted">${esc(c.last)}</div></div><button data-act="chatOpen" data-id="${esc(c.id)}">فتح</button></div>`).join('') || '<p class="muted">لا توجد محادثات.</p>';
+}
+function paintChats() {
+  const el = document.getElementById('chatbox'); if (!el || (ui.chatOpen && document.activeElement?.closest('#achat'))) return;
+  el.innerHTML = chatPanel(); const m = document.getElementById('amsgs'); if (m) m.scrollTop = m.scrollHeight;
+}
+function openAdminChat(id) {
+  closeAdminChat(); ui.chatOpen = id; ui.confirm = '';
+  stopAm = fb.fs.onSnapshot(fb.fs.query(fb.fs.collection(fb.db, 'chats', id, 'm'), fb.fs.orderBy('at')), snap => {
+    am = snap.docs.map(d => d.data()); const el = document.getElementById('amsgs');
+    if (el) { el.innerHTML = bubbles(am, 'a'); el.scrollTop = el.scrollHeight; }
+  }, e => console.error(e));
+  fb.fs.updateDoc(fb.fs.doc(fb.db, 'chats', id), { new: false }).catch(console.error);
+  paintChats();
+}
+
 // ---------- النسخ الاحتياطي ----------
 let restoring = null;
 function download(name, type, text) {
@@ -634,6 +731,7 @@ function adminPage() {
     <button class="primary" data-act="saveSection">حفظ</button>
     <button class="danger" data-act="delSection">${ui.confirm === s.id ? 'اضغط للتأكيد' : 'حذف'}</button></div>`).join('');
   return `<div class="row"><h1 class="grow">إدارة المتجر</h1>${DEMO ? '' : '<button data-act="logout">خروج</button>'}</div>
+    <section class="panel"><h2>💬 الدردشة مع الزبائن</h2><div id="chatbox">${chatPanel()}</div></section>
     ${hoursPanel()}
     <section class="panel"><h2>ملخص المبيعات</h2><div id="sales">${summary() || '<p class="muted">جارٍ الحساب…</p>'}</div></section>
     <section class="panel"><h2>الطلبات</h2>
@@ -680,16 +778,30 @@ function render() {
   if (!catalog) return;
   if (location.hash === '#admin' && user && !codes) loadCodes();
   wasOpen = isOpen();
-  view.innerHTML = location.hash === '#admin' ? adminPage() : location.hash === '#cart' ? cartPage() : location.hash === '#blend' ? blendPage() : location.hash === '#track' ? trackPage() : shopPage();
+  view.innerHTML = location.hash === '#admin' ? adminPage() : location.hash === '#cart' ? cartPage() : location.hash === '#blend' ? blendPage() : location.hash === '#track' ? trackPage() : location.hash === '#chat' ? chatPage() : shopPage();
+  if (location.hash === '#chat') startChat(); else stopChat();
   const n = lines().reduce((a, l) => a + l.qty, 0);
   document.getElementById('count').textContent = n;
-  const bar = document.getElementById('cartbar'), show = n > 0 && !['#cart', '#admin'].includes(location.hash);
+  const bar = document.getElementById('cartbar'), show = n > 0 && !['#cart', '#admin', '#chat'].includes(location.hash);
   bar.hidden = !show; document.body.classList.toggle('hascart', show);
   if (show) { document.getElementById('cbn').textContent = n; document.getElementById('cbt').textContent = money(lines().reduce((t, l) => t + l.total, 0)); }
 }
 
 const actions = {
   reload: () => location.reload(),
+  pushYes: () => enablePush(),
+  pushLater: () => { store.set('pushAsked', 1); render(); },
+  chatOpen: id => openAdminChat(id),
+  chatBack: () => { closeAdminChat(); paintChats(); },
+  chatDel: async () => {
+    if (ui.confirm !== 'chat') { ui.confirm = 'chat'; return paintChats(); }
+    const id = ui.chatOpen; ui.confirm = '';
+    try {
+      const ms = await fb.fs.getDocs(fb.fs.collection(fb.db, 'chats', id, 'm')), b = fb.fs.writeBatch(fb.db);
+      ms.docs.forEach(d => b.delete(d.ref)); b.delete(fb.fs.doc(fb.db, 'chats', id)); await b.commit();
+      closeAdminChat(); toast('تم حذف المحادثة');
+    } catch (e) { console.error(e); toast('لم تُحذف المحادثة.', true); }
+  },
   reorder: () => {
     const lc = store.get('lastCart') || {}, next = {};
     Object.entries(lc).forEach(([id, q]) => { if (id.startsWith('b:') || usable(id)) next[id] = Math.min(Number(q) || 1, 20); });
@@ -910,6 +1022,13 @@ view.addEventListener('submit', async e => {
     save(c => { c.products.push({ id, n, s: data.s }); }, 'تمت إضافة ' + n);
   }
   if (f.id === 'hours') save(c => { c.settings = { ...c.settings, from: data.from, to: data.to }; }, 'تم حفظ أوقات الدوام');
+  if (f.id === 'chatform') { f.querySelector('[name=text]').value = ''; return sendChat(data); }
+  if (f.id === 'achat') {
+    f.reset();
+    try { await fb.fs.addDoc(fb.fs.collection(fb.db, 'chats', ui.chatOpen, 'm'), { f: 'a', t: String(data.text).trim().slice(0, 500), at: fb.fs.serverTimestamp() }); }
+    catch (e) { console.error(e); toast('لم يُرسل الرد.', true); }
+    return;
+  }
   if (f.id === 'addCode') {
     const code = data.code.trim().toUpperCase(), pct = Number(data.pct);
     if (!/^[A-Z0-9_-]{3,20}$/.test(code) || !(pct >= 1 && pct <= 100)) return toast('الكود بالإنجليزية (3 إلى 20 حرفاً) والنسبة من 1 إلى 100.', true);
