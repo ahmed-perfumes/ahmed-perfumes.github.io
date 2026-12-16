@@ -72,7 +72,7 @@ async function start() {
     const instance = app.initializeApp({ ...config, messagingSenderId: config.messagingSenderId || String(config.appId).split(':')[1] });
     const db = fs.getFirestore(instance);
     fb = { app: instance, fs, au, db, auth: au.getAuth(instance), ref: fs.doc(db, 'shop', 'catalog') };
-    au.onAuthStateChanged(fb.auth, u => { user = u; codes = null; ideas = null; watchChats(); watchOrders(); watchMonth(); if (catalog && location.hash === '#admin') render(); });
+    au.onAuthStateChanged(fb.auth, u => { user = u; codes = null; ideas = null; blocked = null; watchChats(); watchOrders(); watchMonth(); if (catalog && location.hash === '#admin') render(); });
     fs.onSnapshot(fb.ref, snap => {
       // قبل أول حفظ من الإدارة تُعرض القائمة الأصلية
       catalog = snap.exists() ? snap.data() : clone(seed);
@@ -220,7 +220,8 @@ function shopPage() {
       <textarea name="text" rows="3" maxlength="500" required placeholder="اكتب فكرتك هنا…"></textarea>
       <button class="primary">إرسال الفكرة</button></form>`}
     ${faqList(st).length ? `<h2>أسئلة شائعة</h2>${faqList(st).map(([q, a]) => `<details class="note"><summary><b>${esc(q)}</b></summary><p>${esc(a)}</p></details>`).join('')}` : ''}
-    ${(st.reviews || []).length ? `<h2>قالوا عن عطورنا</h2>${st.reviews.map(r => `<blockquote class="note">“${esc(r.t)}”<div class="accent">— ${esc(r.n)}</div></blockquote>`).join('')}` : ''}`;
+    ${(st.reviews || []).length ? `<h2>قالوا عن عطورنا</h2>${st.reviews.map(r => `<blockquote class="note">“${esc(r.t)}”<div class="accent">— ${esc(r.n)}</div></blockquote>`).join('')}` : ''}
+    <p class="muted center privacy">🔒 نستخدم اسمك وهاتفك وعنوانك لتوصيل طلبك فقط، ولا نشاركها مع أحد.</p>`;
 }
 
 // ---------- السلة والطلب ----------
@@ -316,6 +317,7 @@ function cartPage() {
     ${ui.error ? `<div class="error" role="alert">${esc(ui.error)}</div>` : ''}
     ${store.get('me') ? '<button data-act="forget">امسح معلوماتي المحفوظة</button>' : '<p class="muted">نحفظ معلوماتك على هاتفك فقط لتسهيل طلبك القادم.</p>'}
     ${closedNote()}
+    <p class="muted center privacy">🔒 نستخدم اسمك وهاتفك وعنوانك لتوصيل طلبك فقط، ولا نشاركها مع أحد.</p>
     <button class="primary" data-act="order"${ui.sending || !isOpen() ? ' disabled' : ''}>${ui.sending ? 'جارٍ الإرسال…' : 'تأكيد الطلب'}</button></section></div>`;
 }
 async function order() {
@@ -333,7 +335,10 @@ async function order() {
   if (!DEMO) {
     ui.sending = true; render();
     try { done.n = await recordOrder(done); store.set('lastOrder', done.n); tracking.n = done.n; tracking.result = ''; cart = {}; store.set('cart', cart); ui.code = null; ui.codeMsg = ''; }
-    catch (e) { console.error(e); } // يبقى الطلب عبر واتساب ممكناً حتى لو تعذر تسجيله
+    catch (e) {
+      console.error(e); // يبقى الطلب عبر واتساب ممكناً حتى لو تعذر تسجيله
+      if (e?.code === 'permission-denied') { ui.sending = false; ui.error = 'تعذّر قبول طلبك حالياً. يرجى التواصل مع المتجر.'; return render(); }
+    }
     ui.sending = false;
   }
   ui.done = done;
@@ -423,6 +428,7 @@ function orderList() {
     <div>${o.items.map(i => `<div>- ${esc(i.name)} (${esc(i.sec)}) × ${i.qty} = ${money(i.price * i.qty)}</div>`).join('')}</div>
     <div class="total"><span>${o.disc ? `خصم ${esc(o.code)}: ${money(o.disc)} · ` : ''}التوصيل ${money(o.fee)}</span><b>المجموع ${money(sum(o) + o.fee)}</b></div>
     <button data-act="printOrder" data-id="${o.n}">🖨️ طباعة الوصل</button>
+    <button class="danger" data-act="blockPhone" data-id="${o.n}">${ui.confirm === 'b' + o.n ? 'اضغط للتأكيد: حظر ' + esc(o.phone) : '🚫 حظر هذا الرقم'}</button>
     <a class="btn green" href="${esc(notifyLink(o))}" target="_blank" rel="noopener">أبلغ الزبون بالواتساب</a>
     <div class="row"><button class="primary" data-act="editOrder" data-id="${o.n}">تعديل</button>
       ${Object.keys(STATUS).filter(k => k !== o.status).map(k => `<button data-act="status" data-id="${o.n}:${k}">${{ new: 'إعادة إلى جديد', shipped: 'قيد التوصيل', delivered: 'تم التسليم', returned: 'إرجاع', cancelled: 'إلغاء' }[k]}</button>`).join('')}
@@ -681,6 +687,18 @@ const backupPanel = () => `<section class="panel"><h2>النسخ الاحتيا�
     <div class="row"><button class="danger" data-act="restore">نعم، استرجع</button><button data-act="noRestore">تراجع</button></div>` : ''}</section>`;
 
 // ---------- أكواد الخصم ----------
+let blocked = null;
+async function loadBlocked() {
+  if (DEMO || !user) return;
+  try { blocked = (await fb.fs.getDocs(fb.fs.collection(fb.db, 'blocked'))).docs.map(d => ({ id: d.id, ...d.data() })); }
+  catch (e) { console.error(e); blocked = []; toast('تعذر تحميل المحظورين. انشر القواعد الجديدة.', true); }
+  const el = document.getElementById('blocked'); if (el) el.innerHTML = blockedList();
+}
+function blockedList() {
+  if (DEMO) return '<p class="muted">الحظر يعمل بعد ربط قاعدة البيانات.</p>';
+  if (!blocked) return '<p class="muted">جارٍ التحميل…</p>';
+  return blocked.map(b => `<div class="row line" data-row data-id="${esc(b.id)}"><div class="grow"><b dir="ltr">${esc(b.id)}</b> <span class="muted">${esc(b.name || '')}</span></div><button data-act="unblock">إلغاء الحظر</button></div>`).join('') || '<p class="muted">لا يوجد أرقام محظورة.</p>';
+}
 let ideas = null;
 async function loadIdeas() {
   if (DEMO || !user) return;
@@ -796,6 +814,7 @@ function adminPage() {
       <label>رابط خريطة الفرع الثاني (اختياري)<input name="map2" dir="ltr" placeholder="https://maps.app.goo.gl/…" value="${esc(st.map2 ?? BR_MAP[1])}"></label>
       <label>واتساب الفرع الأول (أحمد)<input name="whatsapp2" dir="ltr" pattern="964[0-9]{10}" value="${esc(second())}"></label>
       <button class="primary">حفظ</button></form>
+    <section class="panel"><h2>🚫 الأرقام المحظورة</h2><div class="muted">الرقم المحظور لا يستطيع إرسال طلبات. تحظره من بطاقة طلبه.</div><div id="blocked">${blockedList()}</div></section>
     <section class="panel"><h2>💡 أفكار الزبائن</h2><div id="ideas">${ideasList()}</div></section>
     <section class="panel"><h2>الزبائن</h2><div id="custs">${custList()}</div></section>
     ${backupPanel()}`;
@@ -806,6 +825,7 @@ function render() {
   if (!catalog) return;
   if (location.hash === '#admin' && user && !codes) loadCodes();
   if (location.hash === '#admin' && user && !ideas) loadIdeas();
+  if (location.hash === '#admin' && user && !blocked) loadBlocked();
   wasOpen = isOpen();
   view.innerHTML = location.hash === '#admin' ? adminPage() : location.hash === '#cart' ? cartPage() : location.hash === '#blend' ? blendPage() : location.hash === '#track' ? trackPage() : location.hash === '#chat' ? chatPage() : location.hash === '#help' ? helpPage() : shopPage();
   if (location.hash === '#chat') startChat(); else stopChat();
@@ -926,6 +946,20 @@ const actions = {
     }
     try { await fb.fs.setDoc(fb.fs.doc(fb.db, 'status', n), { status }); }
     catch (e) { console.error(e); toast('حُفظت الحالة، لكن الزبون لن يراها. انشر القواعد الجديدة.', true); }
+  },
+  blockPhone: async id => {
+    if (ui.confirm !== 'b' + id) { ui.confirm = 'b' + id; return redrawOrders(); }
+    ui.confirm = '';
+    const o = orders.find(x => String(x.n) === String(id)); if (!o) return;
+    try {
+      await fb.fs.setDoc(fb.fs.doc(fb.db, 'blocked', o.phone), { name: String(o.name).slice(0, 100), n: o.n, at: fb.fs.serverTimestamp() });
+      toast('تم حظر الرقم ' + o.phone); blocked = null; loadBlocked();
+    } catch (e) { console.error(e); toast('لم يُحظر الرقم. انشر القواعد الجديدة.', true); }
+    redrawOrders();
+  },
+  unblock: async (_, row) => {
+    try { await fb.fs.deleteDoc(fb.fs.doc(fb.db, 'blocked', row.dataset.id)); toast('تم إلغاء الحظر'); blocked = blocked.filter(b => b.id !== row.dataset.id); const el = document.getElementById('blocked'); if (el) el.innerHTML = blockedList(); }
+    catch (e) { console.error(e); toast('لم يُلغَ الحظر.', true); }
   },
   delOrder: async id => {
     if (ui.confirm !== 'o' + id) { ui.confirm = 'o' + id; return redrawOrders(); }
