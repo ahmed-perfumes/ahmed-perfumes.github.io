@@ -85,3 +85,5 @@ box-shadow:0 4px 14px #C9962D55,inset 0 1px 0 #fff;animation:qGlow 2.6s ease-in-
 
 .branch{padding:10px 0;border-top:1px solid #BFDAF0}.branch:first-of-type{border-top:0}.branch b{font-size:1.05rem}
 .branch [dir=ltr]{text-align:right}
+
+#idea textarea,#idea input{width:100%;margin:6px 0}

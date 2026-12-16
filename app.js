@@ -72,7 +72,7 @@ async function start() {
     const instance = app.initializeApp({ ...config, messagingSenderId: config.messagingSenderId || String(config.appId).split(':')[1] });
     const db = fs.getFirestore(instance);
     fb = { app: instance, fs, au, db, auth: au.getAuth(instance), ref: fs.doc(db, 'shop', 'catalog') };
-    au.onAuthStateChanged(fb.auth, u => { user = u; codes = null; watchChats(); watchOrders(); watchMonth(); if (catalog && location.hash === '#admin') render(); });
+    au.onAuthStateChanged(fb.auth, u => { user = u; codes = null; ideas = null; watchChats(); watchOrders(); watchMonth(); if (catalog && location.hash === '#admin') render(); });
     fs.onSnapshot(fb.ref, snap => {
       // قبل أول حفظ من الإدارة تُعرض القائمة الأصلية
       catalog = snap.exists() ? snap.data() : clone(seed);
@@ -215,6 +215,10 @@ function shopPage() {
     <input type="search" id="q" aria-label="ابحث باسم العطر" placeholder="ابحث باسم عطرك هنا…" value="${esc(ui.q)}">
     <div id="list">${shopList()}</div>
     ${branchesPanel()}
+    ${DEMO ? '' : `<form class="panel" id="idea"><h2>💡 اطرح فكرتك لتطوير المتجر</h2><div class="muted">فكرة أو اقتراح أو عطر تتمنى أن نوفره؟ نقرأ كل الأفكار.</div>
+      <input name="name" maxlength="60" placeholder="اسمك (اختياري)" value="${esc(form.name || '')}">
+      <textarea name="text" rows="3" maxlength="500" required placeholder="اكتب فكرتك هنا…"></textarea>
+      <button class="primary">إرسال الفكرة</button></form>`}
     ${faqList(st).length ? `<h2>أسئلة شائعة</h2>${faqList(st).map(([q, a]) => `<details class="note"><summary><b>${esc(q)}</b></summary><p>${esc(a)}</p></details>`).join('')}` : ''}
     ${(st.reviews || []).length ? `<h2>قالوا عن عطورنا</h2>${st.reviews.map(r => `<blockquote class="note">“${esc(r.t)}”<div class="accent">— ${esc(r.n)}</div></blockquote>`).join('')}` : ''}`;
 }
@@ -677,6 +681,19 @@ const backupPanel = () => `<section class="panel"><h2>النسخ الاحتيا�
     <div class="row"><button class="danger" data-act="restore">نعم، استرجع</button><button data-act="noRestore">تراجع</button></div>` : ''}</section>`;
 
 // ---------- أكواد الخصم ----------
+let ideas = null;
+async function loadIdeas() {
+  if (DEMO || !user) return;
+  try {
+    ideas = (await fb.fs.getDocs(fb.fs.query(fb.fs.collection(fb.db, 'ideas'), fb.fs.orderBy('at', 'desc'), fb.fs.limit(50)))).docs.map(d => ({ id: d.id, ...d.data() }));
+  } catch (e) { console.error(e); ideas = []; toast('تعذر تحميل الأفكار. انشر القواعد الجديدة.', true); }
+  const el = document.getElementById('ideas'); if (el) el.innerHTML = ideasList();
+}
+function ideasList() {
+  if (DEMO) return '<p class="muted">الأفكار تعمل بعد ربط قاعدة البيانات.</p>';
+  if (!ideas) return '<p class="muted">جارٍ التحميل…</p>';
+  return '<button data-act="ideasRefresh">🔄 تحديث</button>' + (ideas.map(i => `<div class="row line" data-row data-id="${esc(i.id)}"><div class="grow"><b>${esc(i.name || 'زبون')}</b> <span class="muted">${esc(i.at?.toDate?.().toLocaleDateString('ar-IQ') || '')}</span><div>${esc(i.t)}</div></div><button class="danger" data-act="ideaDel">حذف</button></div>`).join('') || '<p class="muted">لا توجد أفكار بعد.</p>');
+}
 let codes = null;
 async function loadCodes() {
   if (DEMO || !user) return;
@@ -779,6 +796,7 @@ function adminPage() {
       <label>رابط خريطة الفرع الثاني (اختياري)<input name="map2" dir="ltr" placeholder="https://maps.app.goo.gl/…" value="${esc(st.map2 ?? BR_MAP[1])}"></label>
       <label>واتساب الفرع الأول (أحمد)<input name="whatsapp2" dir="ltr" pattern="964[0-9]{10}" value="${esc(second())}"></label>
       <button class="primary">حفظ</button></form>
+    <section class="panel"><h2>💡 أفكار الزبائن</h2><div id="ideas">${ideasList()}</div></section>
     <section class="panel"><h2>الزبائن</h2><div id="custs">${custList()}</div></section>
     ${backupPanel()}`;
 }
@@ -787,6 +805,7 @@ function adminPage() {
 function render() {
   if (!catalog) return;
   if (location.hash === '#admin' && user && !codes) loadCodes();
+  if (location.hash === '#admin' && user && !ideas) loadIdeas();
   wasOpen = isOpen();
   view.innerHTML = location.hash === '#admin' ? adminPage() : location.hash === '#cart' ? cartPage() : location.hash === '#blend' ? blendPage() : location.hash === '#track' ? trackPage() : location.hash === '#chat' ? chatPage() : location.hash === '#help' ? helpPage() : shopPage();
   if (location.hash === '#chat') startChat(); else stopChat();
@@ -799,6 +818,8 @@ function render() {
 
 const actions = {
   reload: () => location.reload(),
+  ideasRefresh: () => { ideas = null; loadIdeas(); },
+  ideaDel: async (_, row) => { try { await fb.fs.deleteDoc(fb.fs.doc(fb.db, 'ideas', row.dataset.id)); toast('تم حذف الفكرة'); ideas = ideas.filter(i => i.id !== row.dataset.id); document.getElementById('ideas').innerHTML = ideasList(); } catch (e) { console.error(e); toast('لم تُحذف الفكرة.', true); } },
   goBranches: () => document.getElementById('branches')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
   pushYes: () => enablePush(),
   pushLater: () => { store.set('pushAsked', 1); render(); },
@@ -1033,6 +1054,15 @@ view.addEventListener('submit', async e => {
     save(c => { c.products.push({ id, n, s: data.s }); }, 'تمت إضافة ' + n);
   }
   if (f.id === 'hours') save(c => { c.settings = { ...c.settings, from: data.from, to: data.to }; }, 'تم حفظ أوقات الدوام');
+  if (f.id === 'idea') {
+    if (Date.now() - Number(store.get('ideaAt') || 0) < 60000) return toast('انتظر دقيقة قبل إرسال فكرة أخرى.', true);
+    const t = String(data.text || '').trim().slice(0, 500); if (!t) return;
+    try {
+      await fb.fs.addDoc(fb.fs.collection(fb.db, 'ideas'), { name: String(data.name || '').trim().slice(0, 60), t, at: fb.fs.serverTimestamp() });
+      store.set('ideaAt', Date.now()); f.reset(); toast('شكراً لك! وصلتنا فكرتك 💡');
+    } catch (e) { console.error(e); toast('تعذر إرسال الفكرة. حاول لاحقاً.', true); }
+    return;
+  }
   if (f.id === 'chatform') { f.querySelector('[name=text]').value = ''; return sendChat(data); }
   if (f.id === 'achat') {
     f.reset();
