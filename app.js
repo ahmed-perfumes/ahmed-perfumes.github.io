@@ -205,7 +205,7 @@ function shopPage() {
     ${(() => { const d = product(st.pick); return d && !d.out && section(d.s) ? `<h2>🌟 عطر اليوم</h2><div class="pick">${card(d)}</div>` : ''; })()}
     ${(() => { const lc = store.get('lastCart'); return lc && Object.keys(lc).length && !Object.keys(cart).length ? '<button class="gold" data-act="reorder">🔁 اطلب مثل المرة السابقة</button>' : ''; })()}
     <div class="row"><a class="btn gold grow" href="#blend">✨ اصنع خلطتك الخاصة</a><a class="btn grow" href="#track">تتبع طلبك</a></div>
-    <a class="btn grow" href="#chat">💬 خدمة العملاء (دردشة)</a>
+    <div class="row"><a class="btn grow" href="#chat">💬 خدمة العملاء (دردشة)</a><a class="btn grow" href="#help">🎬 فيديوهات تعليمية</a></div>
     ${pushBox()}
     ${installBox()}
     <button data-act="share">📤 شارك المتجر مع أصدقائك</button>
@@ -521,6 +521,11 @@ let cm = [], stopCm = null, cmFor = '';
 const cid = () => { let c = store.get('cid'); if (!c || c.length < 20) { c = [...crypto.getRandomValues(new Uint8Array(24))].map(x => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join(''); store.set('cid', c); } return c; };
 const hhmm = m => { const d = m.at?.toDate?.(); return d ? d.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' }) : ''; };
 const bubbles = (list, mine) => list.map(m => `<div class="bub ${m.f === mine ? 'me' : 'other'}"><div>${esc(m.t)}</div><small>${hhmm(m)}</small></div>`).join('') || '<p class="muted center">اكتب رسالتك وسنرد عليك بأقرب وقت.</p>';
+function helpPage() {
+  const v = (t, src) => `<div class="panel"><h2>${t}</h2><video controls playsinline preload="metadata" src="${src}#t=0.4" style="width:100%;max-height:70vh;border-radius:12px;background:#000"></video></div>`;
+  return `<div class="row"><h1 class="grow">🎬 فيديوهات تعليمية</h1><a class="btn" href="#">رجوع</a></div>
+    ${v('كيف أطلب لأول مرة؟', 'order-first.mp4')}${v('كيف أثبّت التطبيق على هاتفي؟', 'install.mp4')}`;
+}
 function chatPage() {
   if (DEMO) return '<div class="panel center"><h1>خدمة العملاء</h1><p class="muted">الدردشة تعمل بعد ربط قاعدة البيانات.</p><a class="btn" href="#">رجوع</a></div>';
   const name = store.get('chatName') || form.name || '';
@@ -768,7 +773,7 @@ function render() {
   if (!catalog) return;
   if (location.hash === '#admin' && user && !codes) loadCodes();
   wasOpen = isOpen();
-  view.innerHTML = location.hash === '#admin' ? adminPage() : location.hash === '#cart' ? cartPage() : location.hash === '#blend' ? blendPage() : location.hash === '#track' ? trackPage() : location.hash === '#chat' ? chatPage() : shopPage();
+  view.innerHTML = location.hash === '#admin' ? adminPage() : location.hash === '#cart' ? cartPage() : location.hash === '#blend' ? blendPage() : location.hash === '#track' ? trackPage() : location.hash === '#chat' ? chatPage() : location.hash === '#help' ? helpPage() : shopPage();
   if (location.hash === '#chat') startChat(); else stopChat();
   const n = lines().reduce((a, l) => a + l.qty, 0);
   document.getElementById('count').textContent = n;
