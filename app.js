@@ -741,12 +741,30 @@ function moveSection(id, d) {
   save(c => { const a = c.sections.findIndex(x => x.id === id), b = c.sections.findIndex(x => x.id === other.id); if (a >= 0 && b >= 0) [c.sections[a], c.sections[b]] = [c.sections[b], c.sections[a]]; }, 'تم تغيير الترتيب');
 }
 const adminFiltered = () => { const q = ui.aq.trim().toLowerCase(); return catalog.products.filter(p => (!ui.atier || p.s === ui.atier) && p.n.toLowerCase().includes(q)); };
+const KEEP = 'صورة من الهاتف ✔';
+// يصغّر الصورة المختارة ويحفظها ضمن بيانات المتجر (مناسبة لعدد محدود من العطور)
+async function shrink(file) {
+  const bmp = await createImageBitmap(file), k = Math.min(1, 320 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.72);
+}
+document.addEventListener('change', async e => {
+  const el = e.target; if (!el.matches?.('[data-edit=file]') || !el.files[0]) return;
+  const row = el.closest('[data-row]');
+  try {
+    row.dataset.pic = await shrink(el.files[0]);
+    row.querySelector('[data-edit=img]').value = KEEP + ' (اضغط حفظ)';
+    toast('تم تجهيز الصورة. اضغط «حفظ» بجانب العطر.');
+  } catch (err) { console.error(err); toast('تعذر قراءة الصورة. جرّب صورة أخرى.', true); }
+});
 function adminList() {
   const all = adminFiltered();
   const secs = catalog.sections.map(s => [s.id, s.name]);
   const rows = all.slice(0, ui.alimit).map(p => `<div class="row line" data-row="${esc(p.id)}">
     <input class="grow" data-edit="n" value="${esc(p.n)}" aria-label="اسم العطر">
-    <input class="grow" data-edit="img" dir="ltr" placeholder="صورة: photos/اسم.jpg أو رابط https" value="${esc(p.img || '')}" aria-label="صورة العطر">
+    <label class="btn pic">📷 ${p.img ? 'تغيير الصورة' : 'اختر صورة'}<input type="file" accept="image/*" hidden data-edit="file"></label>
+    <input class="grow" data-edit="img" dir="ltr" placeholder="أو مسار/رابط الصورة" value="${esc(p.img?.startsWith('data:') ? KEEP : p.img || '')}" aria-label="صورة العطر">
     <select class="grow" data-edit="s" aria-label="القسم">${options(secs, p.s)}</select>
     <input data-edit="q" type="number" min="0" inputmode="numeric" style="width:90px" placeholder="الكمية" value="${p.q != null ? p.q : ''}" aria-label="الكمية المتوفرة (فارغ = غير محدد)">
     <button data-act="pUp" aria-label="أعلى">▲</button><button data-act="pDown" aria-label="أسفل">▼</button><button data-act="pTop" aria-label="إلى المقدمة">⏫</button>
@@ -993,8 +1011,11 @@ const actions = {
   saveProduct: (_, row) => {
     const id = row.dataset.row, n = row.querySelector('[data-edit=n]').value.trim(), s = row.querySelector('[data-edit=s]').value;
     if (!n) return toast('اكتب اسم العطر.', true);
-    const img = row.querySelector('[data-edit=img]').value.trim();
-    if (img && !(/^https:\/\/\S{4,480}$/.test(img) || (/^[\w\-\/.]{3,120}\.(jpe?g|png|webp)$/i.test(img) && !img.includes('..') && !img.startsWith('/')))) return toast('الصورة: اكتب مساراً مثل photos/hirsh.jpg أو رابط يبدأ بـ https.', true);
+    const typed = row.querySelector('[data-edit=img]').value.trim(), pic = row.dataset.pic || '';
+    const old = catalog.products.find(x => x.id === id)?.img || '';
+    const img = pic || (typed.startsWith(KEEP) ? old : typed);
+    if (pic && new Blob([JSON.stringify(catalog)]).size - old.length + pic.length > 900000) return toast('امتلأت مساحة الصور. استعمل مسار صورة (photos/…) بدل الرفع من الهاتف.', true);
+    if (img && !img.startsWith('data:') && !(/^https:\/\/\S{4,480}$/.test(img) || (/^[\w\-\/.]{3,120}\.(jpe?g|png|webp)$/i.test(img) && !img.includes('..') && !img.startsWith('/')))) return toast('الصورة: اكتب مساراً مثل photos/hirsh.jpg أو رابط يبدأ بـ https.', true);
     const qv = row.querySelector('[data-edit=q]').value.trim(), q = qv === '' ? null : Math.max(0, Math.floor(Number(qv)) || 0);
     save(c => {
       const p = c.products.find(x => x.id === id); if (!p) return;
