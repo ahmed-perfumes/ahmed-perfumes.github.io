@@ -190,7 +190,7 @@ function shopList() {
   return `${hot.length ? `<h2>⭐ الأكثر طلباً</h2><div class="grid">${hot.map(card).join('')}</div><h2>كل العطور</h2>` : ''}
     <div class="grid">${all.slice(0, ui.limit).map(card).join('')}</div>
     ${all.length ? '' : `<p class="muted center">${ui.favOnly ? 'لم تضف عطوراً للمفضلة بعد. اضغط 🤍 على أي عطر.' : 'لا يوجد عطر يطابق البحث.'}</p>`}
-    ${all.length > ui.limit ? `<button data-act="more">عرض المزيد (بقي ${all.length - ui.limit})</button>` : ''}`;
+    ${all.length > ui.limit ? `<button class="more" data-act="more"><span class="more-ic" aria-hidden="true">✨</span><span>عرض المزيد من العطور</span><span class="more-n">${all.length - ui.limit}</span><span class="more-ar" aria-hidden="true">⌄</span></button>` : ''}`;
 }
 function shopPage() {
   const st = catalog.settings;
