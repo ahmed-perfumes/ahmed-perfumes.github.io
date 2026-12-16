@@ -206,6 +206,7 @@ function shopPage() {
     ${(() => { const lc = store.get('lastCart'); return lc && Object.keys(lc).length && !Object.keys(cart).length ? '<button class="gold" data-act="reorder">🔁 اطلب مثل المرة السابقة</button>' : ''; })()}
     <div class="row"><a class="btn gold grow" href="#blend">✨ اصنع خلطتك الخاصة</a><a class="btn grow" href="#track">تتبع طلبك</a></div>
     <div class="row"><a class="btn grow" href="#chat">💬 خدمة العملاء (دردشة)</a><a class="btn grow" href="#help">🎬 فيديوهات تعليمية</a></div>
+    <button class="gold" data-act="goBranches">📍 زيارة فروعنا</button>
     ${pushBox()}
     ${installBox()}
     <button data-act="share">📤 شارك المتجر مع أصدقائك</button>
@@ -213,6 +214,7 @@ function shopPage() {
     <div class="chips">${chips}<button class="${ui.favOnly ? 'primary' : ''}" data-act="favOnly" aria-pressed="${ui.favOnly}">❤️ المفضلة${favs.length ? ' (' + favs.length + ')' : ''}</button></div>
     <input type="search" id="q" aria-label="ابحث باسم العطر" placeholder="ابحث باسم عطرك هنا…" value="${esc(ui.q)}">
     <div id="list">${shopList()}</div>
+    ${branchesPanel()}
     ${faqList(st).length ? `<h2>أسئلة شائعة</h2>${faqList(st).map(([q, a]) => `<details class="note"><summary><b>${esc(q)}</b></summary><p>${esc(a)}</p></details>`).join('')}` : ''}
     ${(st.reviews || []).length ? `<h2>قالوا عن عطورنا</h2>${st.reviews.map(r => `<blockquote class="note">“${esc(r.t)}”<div class="accent">— ${esc(r.n)}</div></blockquote>`).join('')}` : ''}`;
 }
@@ -222,6 +224,15 @@ function shopPage() {
 const second = () => catalog.settings.whatsapp2 ?? '9647902798047';
 // الفرع الأول (أحمد) هو الرقم الثاني في الإعدادات، والفرع الثاني (راجي) هو الأساسي
 const branches = () => [['الفرع الأول (أحمد)', second()], ['الفرع الثاني (راجي)', catalog.settings.whatsapp]].filter(b => b[1]);
+const BR_MAP = ['https://maps.app.goo.gl/YEjNromZPDKzsogS8?g_st=ac', 'https://maps.app.goo.gl/cCQirsqwNQaFPn1a6?g_st=ac'];
+const BR_ADDR = ['بلد - شارع بنت الحسن', 'مقابل أسواق العائلة السعيدة'];
+const branchInfo = () => [['الفرع الأول (أحمد)', second(), 1], ['الفرع الثاني (راجي)', catalog.settings.whatsapp, 2]].filter(b => b[1]).map(([name, n, i]) => {
+  const st = catalog.settings, addr = st['addr' + i] ?? BR_ADDR[i - 1], map = st['map' + i] ?? BR_MAP[i - 1];
+  return { name, n, addr, url: map || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('عطور أحمد المركزة ' + addr) };
+});
+const branchesPanel = () => `<div id="branches" class="panel"><h2>📍 زيارة فروعنا</h2>${branchInfo().map(b => `<div class="branch"><b>${esc(b.name)}</b>
+  <div>${esc(b.addr)}</div><div class="muted" dir="ltr">${esc('0' + b.n.slice(3))}</div>
+  <div class="row"><a class="btn gold grow" href="${esc(b.url)}" target="_blank" rel="noopener">🧭 الاتجاهات على الخريطة</a><a class="btn grow" href="tel:+${esc(b.n)}">📞 اتصال</a></div></div>`).join('')}</div>`;
 const local = n => '0' + n.slice(3);
 const waButtons = (label, link) => branches().map(([name, n]) => `<a class="btn green grow" href="${esc(link(n))}" target="_blank" rel="noopener"><span>${label} ${name}<br><span dir="ltr">${esc(local(n))}</span></span></a>`).join('');
 const chat = n => 'https://wa.me/' + encodeURIComponent(n);
@@ -762,6 +773,10 @@ function adminPage() {
       <label>أجور داخل بلد<input name="insideFee" type="number" min="0" required value="${esc(st.insideFee)}"></label>
       <label>أجور الأطراف والمحافظات<input name="outsideFee" type="number" min="0" required value="${esc(st.outsideFee)}"></label>
       <label>واتساب الفرع الثاني (راجي) بالصيغة الدولية<input name="whatsapp" dir="ltr" required pattern="964[0-9]{10}" value="${esc(st.whatsapp)}"></label>
+      <label>عنوان الفرع الأول<input name="addr1" maxlength="150" value="${esc(st.addr1 ?? BR_ADDR[0])}"></label>
+      <label>رابط خريطة الفرع الأول (اختياري، رابط Google Maps)<input name="map1" dir="ltr" placeholder="https://maps.app.goo.gl/…" value="${esc(st.map1 ?? BR_MAP[0])}"></label>
+      <label>عنوان الفرع الثاني<input name="addr2" maxlength="150" value="${esc(st.addr2 ?? BR_ADDR[1])}"></label>
+      <label>رابط خريطة الفرع الثاني (اختياري)<input name="map2" dir="ltr" placeholder="https://maps.app.goo.gl/…" value="${esc(st.map2 ?? BR_MAP[1])}"></label>
       <label>واتساب الفرع الأول (أحمد)<input name="whatsapp2" dir="ltr" pattern="964[0-9]{10}" value="${esc(second())}"></label>
       <button class="primary">حفظ</button></form>
     <section class="panel"><h2>الزبائن</h2><div id="custs">${custList()}</div></section>
@@ -784,6 +799,7 @@ function render() {
 
 const actions = {
   reload: () => location.reload(),
+  goBranches: () => document.getElementById('branches')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
   pushYes: () => enablePush(),
   pushLater: () => { store.set('pushAsked', 1); render(); },
   chatOpen: id => openAdminChat(id),
@@ -1047,7 +1063,9 @@ view.addEventListener('submit', async e => {
   }
   if (f.id === 'notice') save(c => { c.settings = { ...c.settings, notice: data.notice.trim() }; }, data.notice.trim() ? 'تم نشر الإعلان' : 'تم إخفاء الإعلان');
   if (f.id === 'settings') {
-    save(c => { c.settings = { ...c.settings, freeFrom: Number(data.freeFrom) || 0, insideFee: Number(data.insideFee), outsideFee: Number(data.outsideFee), whatsapp: data.whatsapp, whatsapp2: data.whatsapp2 }; }, 'تم حفظ الإعدادات');
+    const maps = [data.map1, data.map2].map(x => String(x || '').trim());
+    if (maps.some(m => m && !/^https:\/\/\S{6,400}$/.test(m))) return toast('رابط الخريطة يجب أن يبدأ بـ https', true);
+    save(c => { c.settings = { ...c.settings, addr1: String(data.addr1).trim().slice(0, 150), addr2: String(data.addr2).trim().slice(0, 150), map1: maps[0], map2: maps[1], freeFrom: Number(data.freeFrom) || 0, insideFee: Number(data.insideFee), outsideFee: Number(data.outsideFee), whatsapp: data.whatsapp, whatsapp2: data.whatsapp2 }; }, 'تم حفظ الإعدادات');
   }
 });
 window.addEventListener('hashchange', () => { ui.error = ''; ui.confirm = ''; if (location.hash !== '#cart') ui.done = null; render(); scrollTo(0, 0); });
