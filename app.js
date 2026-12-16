@@ -275,7 +275,7 @@ function cartPage() {
     const o = ui.done;
     return `<div class="panel center"><h1>شكراً ${esc(o.name)}</h1>${o.n ? `<div class="total big" style="justify-content:center">رقم طلبك: ${o.n}</div>` : ''}<div>طلبك إلى ${esc(o.place)} بمبلغ ${money(o.all)}، والدفع عند الاستلام.</div>
       <div>${o.lines.map(l => `<div>- ${esc(l.name)} (${esc(l.sec)}) × ${l.qty} = ${money(l.total)}</div>`).join('')}${o.disc ? `<div>خصم ${esc(o.code)}: -${money(o.disc)}</div>` : ''}<div>التوصيل: ${o.free ? 'مجاني' : money(o.fee)}</div></div>
-      <div class="note">${o.n ? 'وصلنا طلبك ✅ ' : ''}جارٍ فتح واتساب… اضغط <b>إرسال</b> هناك حتى نتواصل معك بسرعة. وإن لم يُفتح، اضغط أحد الزرين.</div>
+      <div class="note">${o.n ? 'وصلنا طلبك ✅ ' : ''}اختر <b>أحد الفرعين</b> أدناه وسيفتح واتساب، ثم اضغط <b>إرسال</b> هناك حتى نتواصل معك بسرعة.</div>
       <p>أرسل طلبك إلى <b>أحد</b> الفرعين:</p><div class="row">${waButtons('إرسال إلى', n => waLink(o, n))}</div>
       <button data-act="finish">${o.n ? 'العودة للمتجر' : 'أرسلت الطلب، أفرغ السلة'}</button></div>`;
   }
@@ -323,9 +323,6 @@ async function order() {
   }
   ui.done = done;
   render();
-  // يفتح واتساب تلقائياً بالرسالة جاهزة، وعلى الزبون الضغط على «إرسال» فقط
-  const pick = catalog.settings.autoWa ?? '0', br = branches()[Number(pick)];
-  if (pick !== 'off' && br) setTimeout(() => { if (ui.done === done) location.href = waLink(done, br[1]); }, 1500);
 }
 
 // ---------- الطلبات ----------
@@ -760,7 +757,6 @@ function adminPage() {
       <label>أجور داخل بلد<input name="insideFee" type="number" min="0" required value="${esc(st.insideFee)}"></label>
       <label>أجور الأطراف والمحافظات<input name="outsideFee" type="number" min="0" required value="${esc(st.outsideFee)}"></label>
       <label>واتساب الفرع الثاني (راجي) بالصيغة الدولية<input name="whatsapp" dir="ltr" required pattern="964[0-9]{10}" value="${esc(st.whatsapp)}"></label>
-      <label>فتح واتساب تلقائياً بعد الطلب<select name="autoWa"><option value="0"${(st.autoWa ?? '0') === '0' ? ' selected' : ''}>على الفرع الأول (أحمد)</option><option value="1"${st.autoWa === '1' ? ' selected' : ''}>على الفرع الثاني (راجي)</option><option value="off"${st.autoWa === 'off' ? ' selected' : ''}>لا تفتح (الزبون يضغط الزر)</option></select></label>
       <label>واتساب الفرع الأول (أحمد)<input name="whatsapp2" dir="ltr" pattern="964[0-9]{10}" value="${esc(second())}"></label>
       <button class="primary">حفظ</button></form>
     <section class="panel"><h2>الزبائن</h2><div id="custs">${custList()}</div></section>
@@ -1046,7 +1042,7 @@ view.addEventListener('submit', async e => {
   }
   if (f.id === 'notice') save(c => { c.settings = { ...c.settings, notice: data.notice.trim() }; }, data.notice.trim() ? 'تم نشر الإعلان' : 'تم إخفاء الإعلان');
   if (f.id === 'settings') {
-    save(c => { c.settings = { ...c.settings, autoWa: data.autoWa, freeFrom: Number(data.freeFrom) || 0, insideFee: Number(data.insideFee), outsideFee: Number(data.outsideFee), whatsapp: data.whatsapp, whatsapp2: data.whatsapp2 }; }, 'تم حفظ الإعدادات');
+    save(c => { c.settings = { ...c.settings, freeFrom: Number(data.freeFrom) || 0, insideFee: Number(data.insideFee), outsideFee: Number(data.outsideFee), whatsapp: data.whatsapp, whatsapp2: data.whatsapp2 }; }, 'تم حفظ الإعدادات');
   }
 });
 window.addEventListener('hashchange', () => { ui.error = ''; ui.confirm = ''; if (location.hash !== '#cart') ui.done = null; render(); scrollTo(0, 0); });
