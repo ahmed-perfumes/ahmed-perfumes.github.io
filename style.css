@@ -75,3 +75,10 @@ body.hascart{padding-bottom:90px}
 @keyframes moreShine{0%,60%{left:-60%}100%{left:130%}}
 @keyframes moreBounce{0%,100%{transform:translateY(-2px)}50%{transform:translateY(4px)}}
 @media (prefers-reduced-motion:reduce){.more,.more::after,.more-ar{animation:none}}
+#q{min-height:56px;padding:0 54px 0 16px;border:2px solid #E3B04B;border-radius:999px;font-size:17px;font-weight:700;color:#2E1A2B;
+background:#FFFBF0 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 24 24' fill='none' stroke='%23C9962D' stroke-width='2.6' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-4-4'/%3E%3C/svg%3E") no-repeat right 18px center;
+box-shadow:0 4px 14px #C9962D55,inset 0 1px 0 #fff;animation:qGlow 2.6s ease-in-out infinite}
+#q::placeholder{color:#A9801F;font-weight:700;opacity:1}
+#q:focus{outline:none;border-color:#C9962D;background-color:#fff;box-shadow:0 0 0 4px #F0C97A99,0 4px 14px #C9962D55;animation:none}
+@keyframes qGlow{0%,100%{box-shadow:0 4px 14px #C9962D55,0 0 0 0 #E3B04B77}50%{box-shadow:0 4px 14px #C9962D55,0 0 0 8px #E3B04B00}}
+@media (prefers-reduced-motion:reduce){#q{animation:none}}

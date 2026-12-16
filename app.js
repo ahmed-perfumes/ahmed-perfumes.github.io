@@ -211,7 +211,7 @@ function shopPage() {
     <button data-act="share">📤 شارك المتجر مع أصدقائك</button>
     <div class="row">${waButtons('واتساب', chat)}</div>
     <div class="chips">${chips}<button class="${ui.favOnly ? 'primary' : ''}" data-act="favOnly" aria-pressed="${ui.favOnly}">❤️ المفضلة${favs.length ? ' (' + favs.length + ')' : ''}</button></div>
-    <input type="search" id="q" aria-label="ابحث باسم العطر" placeholder="ابحث باسم العطر…" value="${esc(ui.q)}">
+    <input type="search" id="q" aria-label="ابحث باسم العطر" placeholder="ابحث باسم عطرك هنا…" value="${esc(ui.q)}">
     <div id="list">${shopList()}</div>
     ${faqList(st).length ? `<h2>أسئلة شائعة</h2>${faqList(st).map(([q, a]) => `<details class="note"><summary><b>${esc(q)}</b></summary><p>${esc(a)}</p></details>`).join('')}` : ''}
     ${(st.reviews || []).length ? `<h2>قالوا عن عطورنا</h2>${st.reviews.map(r => `<blockquote class="note">“${esc(r.t)}”<div class="accent">— ${esc(r.n)}</div></blockquote>`).join('')}` : ''}`;
@@ -732,7 +732,7 @@ function adminPage() {
       <label>اسم العطر<input name="n" required></label><label>القسم<select name="s">${options(secs, ui.atier)}</select></label>
       <button class="primary">إضافة</button></form>
     <section class="panel"><h2>العطور</h2>
-      <div class="row"><input class="grow" type="search" id="aq" placeholder="ابحث باسم العطر…" aria-label="ابحث" value="${esc(ui.aq)}">
+      <div class="row"><input class="grow" type="search" id="aq" placeholder="ابحث باسم عطرك هنا…" aria-label="ابحث" value="${esc(ui.aq)}">
       <select class="grow" id="atier" aria-label="تصفية حسب القسم">${options([['', 'كل الأقسام'], ...secs], ui.atier)}</select></div>
       <div id="alist">${adminList()}</div></section>
     <section class="panel"><h2>الأقسام والأسعار</h2>${secRows}<button data-act="addSection">+ قسم جديد</button></section>
