@@ -178,7 +178,7 @@ function changeQty(id, d) {
 // ---------- صفحة المتجر ----------
 const card = p => {
   const s = section(p.s);
-  return `<article class="card"><button class="heart" data-act="fav" data-id="${esc(p.id)}" aria-label="المفضلة" aria-pressed="${favs.includes(p.id)}">${favs.includes(p.id) ? '❤️' : '🤍'}</button><img src="${esc(photo(p))}" alt="" loading="lazy" onerror="this.onerror=null;this.src='bottle.jpg'"><h3>${p.hot ? '⭐ ' : ''}${esc(p.n)}</h3>${p.insp ? `<div class="insp">مستوحى من ${esc(p.insp)}</div>` : ''}
+  return `<article class="card"><button class="heart" data-act="fav" data-id="${esc(p.id)}" aria-label="المفضلة" aria-pressed="${favs.includes(p.id)}">${favs.includes(p.id) ? '❤️' : '🤍'}</button><img src="${esc(photo(p))}" alt="" loading="lazy" onerror="this.onerror=null;this.src='bottle.jpg'"><h3>${p.hot ? '⭐ ' : ''}${esc(p.n)}</h3>${p.ing ? `<button class="link" data-act="ing" data-id="${esc(p.id)}">🧪 مكونات العطر</button>` : ''}${p.insp ? `<div class="insp">مستوحى من ${esc(p.insp)}</div>` : ''}
     <div class="accent">${esc(s.name)}</div><div class="muted">${esc(s.size)} مل · <b>${money(s.price)}</b></div>${!p.out && p.q != null && p.q <= 3 ? `<div class="accent">بقي ${p.q} فقط</div>` : ''}
     ${cart[p.id] && !p.out ? `<div class="qtyrow"><button data-act="sub" data-id="${esc(p.id)}" aria-label="إلغاء إضافة واحدة">−</button><span><b>🛒 ${cart[p.id]}</b></span><button class="primary" data-act="add" data-id="${esc(p.id)}" aria-label="إضافة أخرى">+</button></div>`
       : `<button class="primary" data-act="add" data-id="${esc(p.id)}"${p.out ? ' disabled' : ''}>${p.out ? 'غير متوفر' : 'أضف إلى السلة'}</button>`}</article>`;
@@ -544,6 +544,20 @@ let cm = [], stopCm = null, cmFor = '';
 const cid = () => { let c = store.get('cid'); if (!c || c.length < 20) { c = [...crypto.getRandomValues(new Uint8Array(24))].map(x => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join(''); store.set('cid', c); } return c; };
 const hhmm = m => { const d = m.at?.toDate?.(); return d ? d.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' }) : ''; };
 const bubbles = (list, mine) => list.map(m => `<div class="bub ${m.f === mine ? 'me' : 'other'}"><div>${esc(m.t)}</div><small>${hhmm(m)}</small></div>`).join('') || '<p class="muted center">اكتب رسالتك وسنرد عليك بأقرب وقت.</p>';
+const ingCache = {};
+async function showIng(id) {
+  const box = document.createElement('div'); box.className = 'ingbox'; box.setAttribute('role', 'dialog');
+  box.innerHTML = '<div class="ingin"><button class="primary" aria-label="إغلاق">إغلاق ✕</button><div class="muted ingmsg">جارٍ التحميل…</div></div>';
+  const close = () => { box.remove(); document.removeEventListener('keydown', esc2); };
+  const esc2 = e => { if (e.key === 'Escape') close(); };
+  box.addEventListener('click', e => { if (e.target === box || e.target.closest('button')) close(); });
+  document.addEventListener('keydown', esc2); document.body.appendChild(box);
+  try {
+    if (!ingCache[id]) { const d = await fb.fs.getDoc(fb.fs.doc(fb.db, 'notes', id)); ingCache[id] = d.exists() ? d.data().d : ''; }
+    const inn = box.querySelector('.ingin'), msg = inn.querySelector('.ingmsg');
+    if (ingCache[id]) { const im = new Image(); im.alt = 'مكونات العطر'; im.src = ingCache[id]; msg.replaceWith(im); } else msg.textContent = 'لا توجد صورة مكونات لهذا العطر.';
+  } catch (e) { console.error(e); const m = box.querySelector('.ingmsg'); if (m) m.textContent = 'تعذر التحميل. حاول لاحقاً.'; }
+}
 function helpPage() {
   const v = (t, src) => `<div class="panel"><h2>${t}</h2><video controls playsinline preload="metadata" src="${src}#t=0.4" style="width:100%;max-height:70vh;border-radius:12px;background:#000"></video></div>`;
   return `<div class="row"><h1 class="grow">🎬 فيديوهات تعليمية</h1><a class="btn" href="#">رجوع</a></div>
@@ -745,15 +759,20 @@ function moveSection(id, d) {
 const adminFiltered = () => { const q = ui.aq.trim().toLowerCase(); return catalog.products.filter(p => (!ui.atier || p.s === ui.atier) && (p.n + ' ' + (p.insp || '')).toLowerCase().includes(q)); };
 const KEEP = 'صورة من الهاتف ✔';
 // يصغّر الصورة المختارة ويحفظها ضمن بيانات المتجر (مناسبة لعدد محدود من العطور)
-async function shrink(file) {
-  const bmp = await createImageBitmap(file), k = Math.min(1, 320 / Math.max(bmp.width, bmp.height));
+async function shrink(file, max = 320, q = 0.72) {
+  const bmp = await createImageBitmap(file), k = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
   const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.72);
+  return c.toDataURL('image/jpeg', q);
 }
 document.addEventListener('change', async e => {
-  const el = e.target; if (!el.matches?.('[data-edit=file]') || !el.files[0]) return;
+  const el = e.target; if (!el.matches?.('[data-edit=file],[data-edit=ingfile]') || !el.files[0]) return;
   const row = el.closest('[data-row]');
+  if (el.dataset.edit === 'ingfile') {
+    try { row.dataset.ing = await shrink(el.files[0], 900, 0.78); toast('تم تجهيز صورة المكونات. اضغط «حفظ» بجانب العطر.'); }
+    catch (err) { console.error(err); toast('تعذر قراءة الصورة. جرّب صورة أخرى.', true); }
+    return;
+  }
   try {
     row.dataset.pic = await shrink(el.files[0]);
     row.querySelector('[data-edit=img]').value = KEEP + ' (اضغط حفظ)';
@@ -767,6 +786,9 @@ function adminList() {
     <input class="grow" data-edit="n" value="${esc(p.n)}" aria-label="اسم العطر">
     <input class="grow" data-edit="insp" maxlength="60" placeholder="مستوحى من… (اختياري)" value="${esc(p.insp || '')}" aria-label="مستوحى من">
     <label class="btn pic">📷 ${p.img ? 'تغيير الصورة' : 'اختر صورة'}<input type="file" accept="image/*" hidden data-edit="file"></label>
+    <button data-act="delPic">🗑️ حذف الصورة</button>
+    <label class="btn pic">🧪 ${p.ing ? 'تغيير صورة المكونات ✔' : 'صورة المكونات'}<input type="file" accept="image/*" hidden data-edit="ingfile"></label>
+    ${p.ing ? '<button data-act="delIng">🗑️ حذف المكونات</button>' : ''}
     <input class="grow" data-edit="img" dir="ltr" placeholder="أو مسار/رابط الصورة" value="${esc(p.img?.startsWith('data:') ? KEEP : p.img || '')}" aria-label="صورة العطر">
     <select class="grow" data-edit="s" aria-label="القسم">${options(secs, p.s)}</select>
     <input data-edit="q" type="number" min="0" inputmode="numeric" style="width:90px" placeholder="الكمية" value="${p.q != null ? p.q : ''}" aria-label="الكمية المتوفرة (فارغ = غير محدد)">
@@ -861,6 +883,18 @@ const actions = {
   reload: () => location.reload(),
   ideasRefresh: () => { ideas = null; loadIdeas(); },
   ideaDel: async (_, row) => { try { await fb.fs.deleteDoc(fb.fs.doc(fb.db, 'ideas', row.dataset.id)); toast('تم حذف الفكرة'); ideas = ideas.filter(i => i.id !== row.dataset.id); document.getElementById('ideas').innerHTML = ideasList(); } catch (e) { console.error(e); toast('لم تُحذف الفكرة.', true); } },
+  delPic: (_, row) => {
+    const id = row.dataset.row;
+    if (row.dataset.pic) { row.dataset.pic = ''; row.querySelector('[data-edit=img]').value = catalog.products.find(x => x.id === id)?.img?.startsWith('data:') ? KEEP : ''; return toast('أُلغيت الصورة المختارة'); }
+    if (!catalog.products.find(x => x.id === id)?.img) return toast('لا توجد صورة لحذفها.', true);
+    save(c => { const p = c.products.find(x => x.id === id); if (p) delete p.img; }, 'تم حذف الصورة');
+  },
+  delIng: async (_, row) => {
+    const id = row.dataset.row;
+    try { await fb.fs.deleteDoc(fb.fs.doc(fb.db, 'notes', id)); } catch (e) { console.error(e); return toast('لم تُحذف صورة المكونات.', true); }
+    delete ingCache[id]; save(c => { const p = c.products.find(x => x.id === id); if (p) delete p.ing; }, 'تم حذف صورة المكونات');
+  },
+  ing: id => showIng(id),
   goBranches: () => document.getElementById('branches')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
   pushYes: () => enablePush(),
   pushLater: () => { store.set('pushAsked', 1); render(); },
@@ -1011,7 +1045,7 @@ const actions = {
     if (!items.length) return toast('الطلب فارغ. استعمل زر «إلغاء» بدل ذلك.', true);
     if (await updateOrder(n, { name, phone, place, address, items, fee: Number(fee) || 0 }, 'تم تعديل الطلب ' + n)) { ui.edit = null; redrawOrders(); }
   },
-  saveProduct: (_, row) => {
+  saveProduct: async (_, row) => {
     const id = row.dataset.row, n = row.querySelector('[data-edit=n]').value.trim(), s = row.querySelector('[data-edit=s]').value;
     if (!n) return toast('اكتب اسم العطر.', true);
     const typed = row.querySelector('[data-edit=img]').value.trim(), pic = row.dataset.pic || '';
@@ -1021,9 +1055,16 @@ const actions = {
     if (img && !img.startsWith('data:') && !(/^https:\/\/\S{4,480}$/.test(img) || (/^[\w\-\/.]{3,120}\.(jpe?g|png|webp)$/i.test(img) && !img.includes('..') && !img.startsWith('/')))) return toast('الصورة: اكتب مساراً مثل photos/hirsh.jpg أو رابط يبدأ بـ https.', true);
     const insp = row.querySelector('[data-edit=insp]').value.trim().slice(0, 60);
     const qv = row.querySelector('[data-edit=q]').value.trim(), q = qv === '' ? null : Math.max(0, Math.floor(Number(qv)) || 0);
+    const ingPic = row.dataset.ing || '';
+    if (ingPic) {
+      try { await fb.fs.setDoc(fb.fs.doc(fb.db, 'notes', id), { d: ingPic }); }
+      catch (e) { console.error(e); return toast('تعذر حفظ صورة المكونات. انشر القواعد الجديدة.', true); }
+      row.dataset.ing = '';
+    }
     save(c => {
       const p = c.products.find(x => x.id === id); if (!p) return;
       Object.assign(p, { n, s });
+      if (ingPic) p.ing = true;
       if (img) p.img = img; else delete p.img;
       if (insp) p.insp = insp; else delete p.insp;
       if (q == null) delete p.q; else { p.q = q; p.out = q === 0; }

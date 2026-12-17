@@ -93,3 +93,10 @@ box-shadow:0 4px 14px #C9962D55,inset 0 1px 0 #fff;animation:qGlow 2.6s ease-in-
 .btn.pic{cursor:pointer;min-height:44px;display:inline-flex;align-items:center}
 
 .brandnote{font-size:.9rem;margin:6px 0}
+
+.insp{font-size:.78rem;color:#7A6A5A;margin:-2px 0 4px}
+
+.link{background:none;border:0;padding:0;min-height:30px;color:#A9801F;font-weight:700;text-decoration:underline;font-size:.85rem;width:auto}
+.ingbox{position:fixed;inset:0;z-index:100;background:#000c;display:flex;align-items:center;justify-content:center;padding:14px}
+.ingin{max-width:560px;width:100%;max-height:100%;overflow:auto;background:#fff;border-radius:16px;padding:12px;text-align:center}
+.ingin img{width:100%;height:auto;margin-top:10px;border-radius:10px}
