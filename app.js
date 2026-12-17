@@ -127,7 +127,7 @@ function blendLine(key, qty) {
 }
 function blendResults() {
   const q = blend.q.trim().toLowerCase();
-  const found = catalog.products.filter(p => usable(p.id) && !blend.ids.includes(p.id) && (blend.sec === 'all' || p.s === blend.sec) && p.n.toLowerCase().includes(q));
+  const found = catalog.products.filter(p => usable(p.id) && !blend.ids.includes(p.id) && (blend.sec === 'all' || p.s === blend.sec) && (p.n + ' ' + (p.insp || '')).toLowerCase().includes(q));
   const rows = found.slice(0, blend.limit).map(p => `<div class="row line"><div class="grow"><b>${esc(p.n)}</b><div class="muted">${tierName(p)} · تصبح الخلطة ${money(blendPrice([...blend.ids, p.id], blend.size))}</div></div>
     <button data-act="bpick" data-id="${esc(p.id)}">أضف للخلطة</button></div>`).join('');
   return `<div class="muted">${found.length} عطر متوفر</div>${rows || '<p class="muted">لا يوجد عطر بهذا الاسم.</p>'}
@@ -178,14 +178,14 @@ function changeQty(id, d) {
 // ---------- صفحة المتجر ----------
 const card = p => {
   const s = section(p.s);
-  return `<article class="card"><button class="heart" data-act="fav" data-id="${esc(p.id)}" aria-label="المفضلة" aria-pressed="${favs.includes(p.id)}">${favs.includes(p.id) ? '❤️' : '🤍'}</button><img src="${esc(photo(p))}" alt="" loading="lazy" onerror="this.onerror=null;this.src='bottle.jpg'"><h3>${p.hot ? '⭐ ' : ''}${esc(p.n)}</h3>
+  return `<article class="card"><button class="heart" data-act="fav" data-id="${esc(p.id)}" aria-label="المفضلة" aria-pressed="${favs.includes(p.id)}">${favs.includes(p.id) ? '❤️' : '🤍'}</button><img src="${esc(photo(p))}" alt="" loading="lazy" onerror="this.onerror=null;this.src='bottle.jpg'"><h3>${p.hot ? '⭐ ' : ''}${esc(p.n)}</h3>${p.insp ? `<div class="insp">مستوحى من ${esc(p.insp)}</div>` : ''}
     <div class="accent">${esc(s.name)}</div><div class="muted">${esc(s.size)} مل · <b>${money(s.price)}</b></div>${!p.out && p.q != null && p.q <= 3 ? `<div class="accent">بقي ${p.q} فقط</div>` : ''}
     ${cart[p.id] && !p.out ? `<div class="qtyrow"><button data-act="sub" data-id="${esc(p.id)}" aria-label="إلغاء إضافة واحدة">−</button><span><b>🛒 ${cart[p.id]}</b></span><button class="primary" data-act="add" data-id="${esc(p.id)}" aria-label="إضافة أخرى">+</button></div>`
       : `<button class="primary" data-act="add" data-id="${esc(p.id)}"${p.out ? ' disabled' : ''}>${p.out ? 'غير متوفر' : 'أضف إلى السلة'}</button>`}</article>`;
 };
 function shopList() {
   const q = ui.q.trim().toLowerCase();
-  const all = catalog.products.filter(p => (!ui.tier || p.s === ui.tier) && (!ui.favOnly || favs.includes(p.id)) && p.n.toLowerCase().includes(q) && section(p.s));
+  const all = catalog.products.filter(p => (!ui.tier || p.s === ui.tier) && (!ui.favOnly || favs.includes(p.id)) && (p.n + ' ' + (p.insp || '')).toLowerCase().includes(q) && section(p.s));
   const hot = !ui.tier && !q && !ui.favOnly ? catalog.products.filter(p => p.hot && !p.out && section(p.s)) : [];
   return `${hot.length ? `<h2>⭐ الأكثر طلباً</h2><div class="grid">${hot.map(card).join('')}</div><h2>كل العطور</h2>` : ''}
     <div class="grid">${all.slice(0, ui.limit).map(card).join('')}</div>
@@ -197,8 +197,8 @@ function shopPage() {
   const chips = [{ id: '', name: 'الكل' }, ...catalog.sections].map(s =>
     `<button class="${ui.tier === s.id ? 'primary' : ''}" data-act="tier" data-id="${esc(s.id)}" aria-pressed="${ui.tier === s.id}">${esc(s.name)}</button>`).join('');
   return `<div class="hero"><img src="bottle.jpg" alt="قنينة عطور أحمد المركزة"></div>
-    <div class="center"><h1>عطور مركزة</h1><div class="accent">منذ 2003 · صلاح الدين، قضاء بلد</div>
-    <div class="muted">عطور جاهزة مستوحاة من أشهر البراندات العالمية، وخدمة خلط عطور مخصصة إلك حتى تطلع بريحتك الخاصة</div>
+    <div class="center"><h1>عطور مركزة تعبئة</h1><div class="accent">منذ 2003 · صلاح الدين، قضاء بلد</div>
+    <div class="muted">عطور تعبئة مستوحاة من أشهر البراندات العالمية، وخدمة خلط عطور مخصصة إلك حتى تطلع بريحتك الخاصة</div>
     <div class="muted">التوصيل داخل بلد ${money(st.insideFee)}، وباقي المناطق والمحافظات ${money(st.outsideFee)} · الدفع عند الاستلام</div></div>
     ${st.notice ? `<div class="note" role="status">📢 ${esc(st.notice)}</div>` : ''}
     ${closedNote()}
@@ -656,7 +656,7 @@ async function readBackup(file) {
 }
 const FAQ = st => [
   ['كم مدة التوصيل؟', 'داخل بلد خلال يوم واحد غالباً، وللمحافظات من يومين إلى 4 أيام حسب المنطقة.'],
-  ['هل العطور هي البراند الأصلي؟', 'لا، جميع عطورنا مستوحاة من براندات عالمية وليست البراند نفسه. وهي عطور مركزة بجودة عالية، ونعمل منذ 2003 في بلد، صلاح الدين.'],
+  ['هل العطور هي البراند الأصلي؟', 'لا، جميع عطورنا مستوحاة من براندات عالمية وليست البراند نفسه. وهي عطور مركزة تعبئة بجودة عالية، ونعمل منذ 2003 في بلد، صلاح الدين.'],
   ['كم أجور التوصيل؟', 'داخل بلد ' + money(st.insideFee) + '، وباقي المناطق والمحافظات ' + money(st.outsideFee) + '.'],
   ['كيف الدفع؟', 'الدفع نقداً عند الاستلام.'],
   ['هل أستطيع التعديل أو الإلغاء؟', 'نعم، تواصل معنا على واتساب برقم طلبك قبل خروج الطلب للتوصيل.']];
@@ -742,7 +742,7 @@ function moveSection(id, d) {
   if (!other) return;
   save(c => { const a = c.sections.findIndex(x => x.id === id), b = c.sections.findIndex(x => x.id === other.id); if (a >= 0 && b >= 0) [c.sections[a], c.sections[b]] = [c.sections[b], c.sections[a]]; }, 'تم تغيير الترتيب');
 }
-const adminFiltered = () => { const q = ui.aq.trim().toLowerCase(); return catalog.products.filter(p => (!ui.atier || p.s === ui.atier) && p.n.toLowerCase().includes(q)); };
+const adminFiltered = () => { const q = ui.aq.trim().toLowerCase(); return catalog.products.filter(p => (!ui.atier || p.s === ui.atier) && (p.n + ' ' + (p.insp || '')).toLowerCase().includes(q)); };
 const KEEP = 'صورة من الهاتف ✔';
 // يصغّر الصورة المختارة ويحفظها ضمن بيانات المتجر (مناسبة لعدد محدود من العطور)
 async function shrink(file) {
@@ -765,6 +765,7 @@ function adminList() {
   const secs = catalog.sections.map(s => [s.id, s.name]);
   const rows = all.slice(0, ui.alimit).map(p => `<div class="row line" data-row="${esc(p.id)}">
     <input class="grow" data-edit="n" value="${esc(p.n)}" aria-label="اسم العطر">
+    <input class="grow" data-edit="insp" maxlength="60" placeholder="مستوحى من… (اختياري)" value="${esc(p.insp || '')}" aria-label="مستوحى من">
     <label class="btn pic">📷 ${p.img ? 'تغيير الصورة' : 'اختر صورة'}<input type="file" accept="image/*" hidden data-edit="file"></label>
     <input class="grow" data-edit="img" dir="ltr" placeholder="أو مسار/رابط الصورة" value="${esc(p.img?.startsWith('data:') ? KEEP : p.img || '')}" aria-label="صورة العطر">
     <select class="grow" data-edit="s" aria-label="القسم">${options(secs, p.s)}</select>
@@ -1018,11 +1019,13 @@ const actions = {
     const img = pic || (typed.startsWith(KEEP) ? old : typed);
     if (pic && new Blob([JSON.stringify(catalog)]).size - old.length + pic.length > 900000) return toast('امتلأت مساحة الصور. استعمل مسار صورة (photos/…) بدل الرفع من الهاتف.', true);
     if (img && !img.startsWith('data:') && !(/^https:\/\/\S{4,480}$/.test(img) || (/^[\w\-\/.]{3,120}\.(jpe?g|png|webp)$/i.test(img) && !img.includes('..') && !img.startsWith('/')))) return toast('الصورة: اكتب مساراً مثل photos/hirsh.jpg أو رابط يبدأ بـ https.', true);
+    const insp = row.querySelector('[data-edit=insp]').value.trim().slice(0, 60);
     const qv = row.querySelector('[data-edit=q]').value.trim(), q = qv === '' ? null : Math.max(0, Math.floor(Number(qv)) || 0);
     save(c => {
       const p = c.products.find(x => x.id === id); if (!p) return;
       Object.assign(p, { n, s });
       if (img) p.img = img; else delete p.img;
+      if (insp) p.insp = insp; else delete p.insp;
       if (q == null) delete p.q; else { p.q = q; p.out = q === 0; }
     }, 'تم حفظ ' + n);
   },
