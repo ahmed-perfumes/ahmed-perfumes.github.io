@@ -198,7 +198,7 @@ function shopPage() {
     `<button class="${ui.tier === s.id ? 'primary' : ''}" data-act="tier" data-id="${esc(s.id)}" aria-pressed="${ui.tier === s.id}">${esc(s.name)}</button>`).join('');
   return `<div class="hero"><img src="bottle.jpg" alt="قنينة عطور أحمد المركزة"></div>
     <div class="center"><h1>عطور مركزة</h1><div class="accent">منذ 2003 · صلاح الدين، قضاء بلد</div>
-    <div class="muted">عطور جاهزة بروائح أصلية، وخدمة خلط عطور مخصصة إلك حتى تطلع بريحتك الخاصة</div>
+    <div class="muted">عطور جاهزة مستوحاة من أشهر البراندات العالمية، وخدمة خلط عطور مخصصة إلك حتى تطلع بريحتك الخاصة</div>
     <div class="muted">التوصيل داخل بلد ${money(st.insideFee)}، وباقي المناطق والمحافظات ${money(st.outsideFee)} · الدفع عند الاستلام</div></div>
     ${st.notice ? `<div class="note" role="status">📢 ${esc(st.notice)}</div>` : ''}
     ${closedNote()}
@@ -213,6 +213,7 @@ function shopPage() {
     <div class="row">${waButtons('واتساب', chat)}</div>
     <div class="chips">${chips}<button class="${ui.favOnly ? 'primary' : ''}" data-act="favOnly" aria-pressed="${ui.favOnly}">❤️ المفضلة${favs.length ? ' (' + favs.length + ')' : ''}</button></div>
     <input type="search" id="q" aria-label="ابحث باسم العطر" placeholder="ابحث باسم عطرك هنا…" value="${esc(ui.q)}">
+    <p class="muted center brandnote">ℹ️ جميع العطور مستوحاة من براندات عالمية، وليست البراند نفسه.</p>
     <div id="list">${shopList()}</div>
     ${branchesPanel()}
     ${DEMO ? '' : `<form class="panel" id="idea"><h2>💡 اطرح فكرتك لتطوير المتجر</h2><div class="muted">فكرة أو اقتراح أو عطر تتمنى أن نوفره؟ نقرأ كل الأفكار.</div>
@@ -317,6 +318,7 @@ function cartPage() {
     ${ui.error ? `<div class="error" role="alert">${esc(ui.error)}</div>` : ''}
     ${store.get('me') ? '<button data-act="forget">امسح معلوماتي المحفوظة</button>' : '<p class="muted">نحفظ معلوماتك على هاتفك فقط لتسهيل طلبك القادم.</p>'}
     ${closedNote()}
+    <p class="muted center privacy">ℹ️ جميع العطور مستوحاة من براندات عالمية، وليست البراند نفسه.</p>
     <p class="muted center privacy">🔒 نستخدم اسمك وهاتفك وعنوانك لتوصيل طلبك فقط، ولا نشاركها مع أحد.</p>
     <button class="primary" data-act="order"${ui.sending || !isOpen() ? ' disabled' : ''}>${ui.sending ? 'جارٍ الإرسال…' : 'تأكيد الطلب'}</button></section></div>`;
 }
@@ -654,7 +656,7 @@ async function readBackup(file) {
 }
 const FAQ = st => [
   ['كم مدة التوصيل؟', 'داخل بلد خلال يوم واحد غالباً، وللمحافظات من يومين إلى 4 أيام حسب المنطقة.'],
-  ['هل العطور أصلية؟', 'نعم، عطور مركزة بروائح أصلية منذ 2003 من محلنا في بلد، صلاح الدين.'],
+  ['هل العطور هي البراند الأصلي؟', 'لا، جميع عطورنا مستوحاة من براندات عالمية وليست البراند نفسه. وهي عطور مركزة بجودة عالية، ونعمل منذ 2003 في بلد، صلاح الدين.'],
   ['كم أجور التوصيل؟', 'داخل بلد ' + money(st.insideFee) + '، وباقي المناطق والمحافظات ' + money(st.outsideFee) + '.'],
   ['كيف الدفع؟', 'الدفع نقداً عند الاستلام.'],
   ['هل أستطيع التعديل أو الإلغاء؟', 'نعم، تواصل معنا على واتساب برقم طلبك قبل خروج الطلب للتوصيل.']];
