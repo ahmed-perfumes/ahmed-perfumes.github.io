@@ -39,7 +39,7 @@ let catalog = null, user = null, fb = null;
 let cart = store.get('cart') || {};
 let favs = store.get('fav') || [];
 const form = { name: '', phone: '', zone: '', gov: '', address: '', ...store.get('me') };
-const ui = { favOnly: false, code: null, codeMsg: '', q: '', tier: '', limit: 18, error: '', done: null, aq: '', atier: '', alimit: 30, confirm: '', sending: false, oq: '', olimit: 30, edit: null };
+const ui = { adI: 0, favOnly: false, code: null, codeMsg: '', q: '', tier: '', limit: 18, error: '', done: null, aq: '', atier: '', alimit: 30, confirm: '', sending: false, oq: '', olimit: 30, edit: null };
 const STATUS = { new: 'جديد', shipped: 'قيد التوصيل', delivered: 'تم التسليم', returned: 'مُرجَع', cancelled: 'ملغى' };
 let orders = null, ordersError = false, stopOrders = null, month = null, stopMonth = null;
 const tracking = { n: store.get('lastOrder') || '', result: '' };
@@ -127,7 +127,7 @@ function blendLine(key, qty) {
 }
 function blendResults() {
   const q = blend.q.trim().toLowerCase();
-  const found = catalog.products.filter(p => usable(p.id) && !blend.ids.includes(p.id) && (blend.sec === 'all' || p.s === blend.sec) && (p.n + ' ' + (p.insp || '')).toLowerCase().includes(q));
+  const found = ordered(catalog.products).filter(p => usable(p.id) && !blend.ids.includes(p.id) && (blend.sec === 'all' || p.s === blend.sec) && (p.n + ' ' + (p.insp || '')).toLowerCase().includes(q));
   const rows = found.slice(0, blend.limit).map(p => `<div class="row line"><div class="grow"><b>${esc(p.n)}</b><div class="muted">${tierName(p)} · تصبح الخلطة ${money(blendPrice([...blend.ids, p.id], blend.size))}</div></div>
     <button data-act="bpick" data-id="${esc(p.id)}">أضف للخلطة</button></div>`).join('');
   return `<div class="muted">${found.length} عطر متوفر</div>${rows || '<p class="muted">لا يوجد عطر بهذا الاسم.</p>'}
@@ -185,7 +185,7 @@ const card = p => {
 };
 function shopList() {
   const q = ui.q.trim().toLowerCase();
-  const all = catalog.products.filter(p => (!ui.tier || p.s === ui.tier) && (!ui.favOnly || favs.includes(p.id)) && (p.n + ' ' + (p.insp || '')).toLowerCase().includes(q) && section(p.s));
+  const all = ordered(catalog.products).filter(p => (!ui.tier || p.s === ui.tier) && (!ui.favOnly || favs.includes(p.id)) && (p.n + ' ' + (p.insp || '')).toLowerCase().includes(q) && section(p.s));
   const hot = !ui.tier && !q && !ui.favOnly ? catalog.products.filter(p => p.hot && !p.out && section(p.s)) : [];
   return `${hot.length ? `<h2>⭐ الأكثر طلباً</h2><div class="grid">${hot.map(card).join('')}</div><h2>كل العطور</h2>` : ''}
     <div class="grid">${all.slice(0, ui.limit).map(card).join('')}</div>
@@ -202,6 +202,7 @@ function shopPage() {
     <div class="muted">التوصيل داخل بلد ${money(st.insideFee)}، وباقي المناطق والمحافظات ${money(st.outsideFee)} · الدفع عند الاستلام</div></div>
     ${st.notice ? `<div class="note" role="status">📢 ${esc(st.notice)}</div>` : ''}
     ${closedNote()}
+    ${adsBanner()}
     ${(() => { const d = product(st.pick); return d && !d.out && section(d.s) ? `<h2>🌟 عطر اليوم</h2><div class="pick">${card(d)}</div>` : ''; })()}
     ${(() => { const lc = store.get('lastCart'); return lc && Object.keys(lc).length && !Object.keys(cart).length ? '<button class="gold" data-act="reorder">🔁 اطلب مثل المرة السابقة</button>' : ''; })()}
     <div class="row"><a class="btn gold grow" href="#blend">✨ اصنع خلطتك الخاصة</a><a class="btn grow" href="#track">تتبع طلبك</a></div>
@@ -558,6 +559,46 @@ async function showIng(id) {
     if (ingCache[id]) { const im = new Image(); im.alt = 'مكونات العطر'; im.src = ingCache[id]; msg.replaceWith(im); } else msg.textContent = 'لا توجد صورة مكونات لهذا العطر.';
   } catch (e) { console.error(e); const m = box.querySelector('.ingmsg'); if (m) m.textContent = 'تعذر التحميل. حاول لاحقاً.'; }
 }
+// ---------- الإعلانات المتحركة ----------
+const AD_COLORS = { gold: 'ذهبي', red: 'أحمر', purple: 'بنفسجي', green: 'أخضر', blue: 'أزرق', pink: 'وردي' };
+const liveAds = () => (catalog.settings.ads || []).filter(a => a.on && a.t);
+function adsBanner() {
+  const list = liveAds(); if (!list.length) return '';
+  if (ui.adI >= list.length) ui.adI = 0;
+  return `<div class="ads" aria-roledescription="carousel" aria-label="عروض المتجر"><div class="ads-track" style="transform:translateX(${ui.adI * 100}%)">
+    ${list.map((a, i) => `<div class="ad c-${esc(a.c || 'gold')}${a.img ? ' has-img' : ''}" ${a.to ? `data-act="adGo" data-id="${i}" role="button" tabindex="0"` : ''} ${a.img ? `style="background-image:linear-gradient(90deg,#000a,#0003),url('${esc(a.img)}')"` : ''}>
+      <b>${esc(a.t)}</b>${a.s ? `<span>${esc(a.s)}</span>` : ''}</div>`).join('')}</div>
+    ${list.length > 1 ? `<div class="ads-dots">${list.map((_, i) => `<button class="${i === ui.adI ? 'on' : ''}" data-act="adDot" data-id="${i}" aria-label="إعلان ${i + 1}"></button>`).join('')}</div>` : ''}</div>`;
+}
+function adShow(i) {
+  const list = liveAds(); ui.adI = list.length ? ((i % list.length) + list.length) % list.length : 0;
+  const tr = document.querySelector('.ads-track'); if (tr) tr.style.transform = `translateX(${ui.adI * 100}%)`;
+  document.querySelectorAll('.ads-dots button').forEach((d, k) => d.classList.toggle('on', k === ui.adI));
+}
+setInterval(() => { if (document.hidden || Date.now() < (ui.adPause || 0) || !document.querySelector('.ads-track')) return; adShow(ui.adI + 1); }, 4000);
+function adGo(a) {
+  const to = a.to || '';
+  if (to === 'wa') return window.open(chat(catalog.settings.whatsapp2 ?? second()), '_blank', 'noopener');
+  if (to.startsWith('s:')) { ui.tier = to.slice(2); ui.q = ''; ui.limit = 18; render(); return document.getElementById('list')?.scrollIntoView({ behavior: 'smooth' }); }
+  if (to.startsWith('p:')) { const p = product(to.slice(2)); if (p) { ui.q = p.n; ui.tier = ''; render(); return document.getElementById('list')?.scrollIntoView({ behavior: 'smooth' }); } return; }
+  if (to.startsWith('https://')) window.open(to, '_blank', 'noopener');
+}
+function adsAdmin() {
+  const list = catalog.settings.ads || [], secs = catalog.sections.map(x => ['s:' + x.id, 'قسم: ' + x.name]);
+  const dest = [['', 'بدون وجهة'], ['wa', 'واتساب'], ...secs];
+  const row = a => `<div class="panel" data-row="${esc(a.id)}">
+    <input data-edit="t" maxlength="60" placeholder="عنوان الإعلان (مثال: خصم 10%)" value="${esc(a.t)}">
+    <input data-edit="s" maxlength="90" placeholder="سطر صغير (اختياري)" value="${esc(a.s || '')}">
+    <div class="row"><select class="grow" data-edit="c">${options(Object.entries(AD_COLORS), a.c || 'gold')}</select>
+      <select class="grow" data-edit="to">${options(dest, a.to && !a.to.startsWith('https://') && !a.to.startsWith('p:') ? a.to : a.to ? 'x' : '')}${a.to?.startsWith('https://') || a.to?.startsWith('p:') ? `<option value="x" selected>${a.to.startsWith('p:') ? 'عطر محدد' : 'رابط'} (محفوظ)</option>` : ''}</select></div>
+    <input data-edit="url" dir="ltr" placeholder="أو رابط https (اختياري، يتجاوز الوجهة)" value="${esc(a.to?.startsWith('https://') ? a.to : '')}">
+    <div class="row"><label class="btn pic">📷 ${a.img ? 'تغيير الصورة' : 'صورة (اختياري)'}<input type="file" accept="image/*" hidden data-edit="adfile"></label>
+      ${a.img ? '<button data-act="adNoPic">🗑️ حذف الصورة</button>' : ''}
+      <label class="grow"><input type="checkbox" data-edit="on"${a.on ? ' checked' : ''}> مفعّل</label></div>
+    <div class="row"><button class="primary grow" data-act="adSave">حفظ</button><button class="danger grow" data-act="adDel">حذف</button></div></div>`;
+  return `<section class="panel"><h2>📢 الإعلانات المتحركة</h2><div class="muted">تتبدّل في أعلى المتجر كل 4 ثوانٍ (حتى 6 إعلانات، ويفضّل ألا تزيد الصور عن 3).</div>
+    ${list.map(row).join('') || '<p class="muted">لا توجد إعلانات.</p>'}${list.length < 6 ? '<button class="primary" data-act="adAdd">+ إعلان جديد</button>' : ''}</section>`;
+}
 function helpPage() {
   const v = (t, src) => `<div class="panel"><h2>${t}</h2><video controls playsinline preload="metadata" src="${src}#t=0.4" style="width:100%;max-height:70vh;border-radius:12px;background:#000"></video></div>`;
   return `<div class="row"><h1 class="grow">🎬 فيديوهات تعليمية</h1><a class="btn" href="#">رجوع</a></div>
@@ -668,6 +709,10 @@ async function readBackup(file) {
   } catch (e) { console.error(e); restoring = null; toast('هذا ليس ملف نسخة احتياطية صالحاً.', true); }
   render();
 }
+// ترتيب أبجدي عربي (يتجاهل «ال» التعريف) ما لم تختر الإدارة الترتيب اليدوي
+const AR = new Intl.Collator('ar', { sensitivity: 'base', numeric: true });
+const nameKey = n => String(n).trim().replace(/^ال(?=\S)/, '');
+const ordered = list => catalog.settings.sort === 'manual' ? list : [...list].sort((a, b) => AR.compare(nameKey(a.n), nameKey(b.n)));
 const FAQ = st => [
   ['كم مدة التوصيل؟', 'داخل بلد خلال يوم واحد غالباً، وللمحافظات من يومين إلى 4 أيام حسب المنطقة.'],
   ['هل العطور هي البراند الأصلي؟', 'لا، جميع عطورنا مستوحاة من براندات عالمية وليست البراند نفسه. وهي عطور مركزة تعبئة بجودة عالية، ونعمل منذ 2003 في بلد، صلاح الدين.'],
@@ -766,8 +811,13 @@ async function shrink(file, max = 320, q = 0.72) {
   return c.toDataURL('image/jpeg', q);
 }
 document.addEventListener('change', async e => {
-  const el = e.target; if (!el.matches?.('[data-edit=file],[data-edit=ingfile]') || !el.files[0]) return;
+  const el = e.target; if (!el.matches?.('[data-edit=file],[data-edit=ingfile],[data-edit=adfile]') || !el.files[0]) return;
   const row = el.closest('[data-row]');
+  if (el.dataset.edit === 'adfile') {
+    try { row.dataset.pic = await shrink(el.files[0], 480, 0.7); toast('تم تجهيز الصورة. اضغط «حفظ» أسفل الإعلان.'); }
+    catch (err) { console.error(err); toast('تعذر قراءة الصورة.', true); }
+    return;
+  }
   if (el.dataset.edit === 'ingfile') {
     try { row.dataset.ing = await shrink(el.files[0], 900, 0.78); toast('تم تجهيز صورة المكونات. اضغط «حفظ» بجانب العطر.'); }
     catch (err) { console.error(err); toast('تعذر قراءة الصورة. جرّب صورة أخرى.', true); }
@@ -840,6 +890,7 @@ function adminPage() {
       <label>اكتب اسم العطر واختره من القائمة (اتركه فارغاً لإخفائه)<input name="pick" list="pickList" autocomplete="off" value="${esc(product(st.pick) ? product(st.pick).n + ' | ' + (section(product(st.pick).s)?.name || '') : '')}"></label>
       <datalist id="pickList">${catalog.products.filter(p => section(p.s)).map(p => `<option value="${esc(p.n + ' | ' + section(p.s).name)}">`).join('')}</datalist>
       <button class="primary">حفظ</button></form>
+    ${adsAdmin()}
     <form class="panel" id="notice"><h2>الإعلان أعلى المتجر</h2>
       <label>النص (اتركه فارغاً لإخفائه)<textarea name="notice" rows="2" maxlength="200" placeholder="مثلاً: توصيل مجاني هذا الأسبوع">${esc(st.notice || '')}</textarea></label>
       <button class="primary">حفظ الإعلان</button></form>
@@ -847,6 +898,7 @@ function adminPage() {
       <form class="row" id="addCode"><input class="grow" name="code" dir="ltr" placeholder="الكود مثل AHMED10" required pattern="[A-Za-z0-9_\\-]{3,20}"><input name="pct" type="number" min="1" max="100" placeholder="النسبة %" required style="width:110px"><button class="primary">إضافة</button></form>
       <div id="codes">${codesList()}</div></section>
     <form class="panel" id="settings"><h2>التوصيل والواتساب</h2>
+      <label>ترتيب العطور للزبائن<select name="sort"><option value="alpha"${st.sort !== 'manual' ? ' selected' : ''}>أبجدي (أ، ب، ت…)</option><option value="manual"${st.sort === 'manual' ? ' selected' : ''}>يدوي (حسب أزرار ▲ ▼)</option></select></label>
       <label>توصيل مجاني للطلبات فوق (0 = غير مفعّل)<input name="freeFrom" type="number" min="0" step="1000" value="${esc(st.freeFrom || 0)}"></label>
       <label>أجور داخل بلد<input name="insideFee" type="number" min="0" required value="${esc(st.insideFee)}"></label>
       <label>أجور الأطراف والمحافظات<input name="outsideFee" type="number" min="0" required value="${esc(st.outsideFee)}"></label>
@@ -895,6 +947,24 @@ const actions = {
     delete ingCache[id]; save(c => { const p = c.products.find(x => x.id === id); if (p) delete p.ing; }, 'تم حذف صورة المكونات');
   },
   ing: id => showIng(id),
+  adDot: i => { ui.adPause = Date.now() + 8000; adShow(Number(i)); },
+  adGo: i => { ui.adPause = Date.now() + 8000; const a = liveAds()[Number(i)]; if (a) adGo(a); },
+  adAdd: () => save(c => { const l = c.settings.ads = c.settings.ads || []; if (l.length < 6) l.push({ id: 'a' + Date.now().toString(36), t: 'إعلان جديد', s: '', c: 'gold', to: '', on: false }); }, 'أُضيف إعلان. عدّله ثم فعّله واحفظ.'),
+  adDel: (_, row) => { const id = row.dataset.row; save(c => { c.settings.ads = (c.settings.ads || []).filter(a => a.id !== id); }, 'تم حذف الإعلان'); },
+  adNoPic: (_, row) => { const id = row.dataset.row; save(c => { const a = (c.settings.ads || []).find(x => x.id === id); if (a) delete a.img; }, 'تم حذف صورة الإعلان'); },
+  adSave: (_, row) => {
+    const id = row.dataset.row, g = k => row.querySelector(`[data-edit=${k}]`), t = g('t').value.trim(), url = g('url').value.trim(), pic = row.dataset.pic || '';
+    if (!t) return toast('اكتب عنوان الإعلان.', true);
+    if (url && !/^https:\/\/\S{4,300}$/.test(url)) return toast('الرابط يجب أن يبدأ بـ https', true);
+    if (pic && new Blob([JSON.stringify(catalog)]).size + pic.length > 900000) return toast('امتلأت المساحة. احذف بعض الصور ثم أعد المحاولة.', true);
+    const sel = g('to').value;
+    save(c => {
+      const a = (c.settings.ads || []).find(x => x.id === id); if (!a) return;
+      Object.assign(a, { t: t.slice(0, 60), s: g('s').value.trim().slice(0, 90), c: g('c').value, on: g('on').checked });
+      a.to = url || (sel === 'x' ? a.to : sel);
+      if (pic) a.img = pic;
+    }, 'تم حفظ الإعلان');
+  },
   goBranches: () => document.getElementById('branches')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
   pushYes: () => enablePush(),
   pushLater: () => { store.set('pushAsked', 1); render(); },
@@ -1196,7 +1266,7 @@ view.addEventListener('submit', async e => {
   if (f.id === 'settings') {
     const maps = [data.map1, data.map2].map(x => String(x || '').trim());
     if (maps.some(m => m && !/^https:\/\/\S{6,400}$/.test(m))) return toast('رابط الخريطة يجب أن يبدأ بـ https', true);
-    save(c => { c.settings = { ...c.settings, addr1: String(data.addr1).trim().slice(0, 150), addr2: String(data.addr2).trim().slice(0, 150), map1: maps[0], map2: maps[1], freeFrom: Number(data.freeFrom) || 0, insideFee: Number(data.insideFee), outsideFee: Number(data.outsideFee), whatsapp: data.whatsapp, whatsapp2: data.whatsapp2 }; }, 'تم حفظ الإعدادات');
+    save(c => { c.settings = { ...c.settings, sort: data.sort === 'manual' ? 'manual' : 'alpha', addr1: String(data.addr1).trim().slice(0, 150), addr2: String(data.addr2).trim().slice(0, 150), map1: maps[0], map2: maps[1], freeFrom: Number(data.freeFrom) || 0, insideFee: Number(data.insideFee), outsideFee: Number(data.outsideFee), whatsapp: data.whatsapp, whatsapp2: data.whatsapp2 }; }, 'تم حفظ الإعدادات');
   }
 });
 window.addEventListener('hashchange', () => { ui.error = ''; ui.confirm = ''; if (location.hash !== '#cart') ui.done = null; render(); scrollTo(0, 0); });
