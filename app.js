@@ -206,7 +206,7 @@ function shopPage() {
     ${(() => { const lc = store.get('lastCart'); return lc && Object.keys(lc).length && !Object.keys(cart).length ? '<button class="gold" data-act="reorder">🔁 اطلب مثل المرة السابقة</button>' : ''; })()}
     <div class="row"><a class="btn gold grow" href="#blend">✨ اصنع خلطتك الخاصة</a><a class="btn grow" href="#track">تتبع طلبك</a></div>
     <div class="row"><a class="btn grow" href="#chat">💬 خدمة العملاء (دردشة)</a><a class="btn grow" href="#help">🎬 فيديوهات تعليمية</a></div>
-    <button class="gold" data-act="goBranches">📍 زيارة فروعنا</button>
+    <div class="row"><a class="btn gold grow" href="#me">👤 حسابي</a><button class="gold grow" data-act="goBranches">📍 زيارة فروعنا</button></div>
     ${pushBox()}
     ${installBox()}
     <button data-act="share">📤 شارك المتجر مع أصدقائك</button>
@@ -334,7 +334,7 @@ async function order() {
   const done = { name: form.name.trim(), phone, place: form.zone === 'in' ? 'داخل بلد' : 'محافظة ' + form.gov, address: form.address.trim().slice(0, 350) + (locUrl() ? '\n📍 ' + locUrl() : ''), lines: lines(), code: ui.code?.code, ...t };
   if (!DEMO) {
     ui.sending = true; render();
-    try { done.n = await recordOrder(done); store.set('lastOrder', done.n); tracking.n = done.n; tracking.result = ''; cart = {}; store.set('cart', cart); ui.code = null; ui.codeMsg = ''; }
+    try { done.n = await recordOrder(done); store.set('lastOrder', done.n); rememberOrder(done); tracking.n = done.n; tracking.result = ''; cart = {}; store.set('cart', cart); ui.code = null; ui.codeMsg = ''; }
     catch (e) {
       console.error(e); // يبقى الطلب عبر واتساب ممكناً حتى لو تعذر تسجيله
       if (e?.code === 'permission-denied') { ui.sending = false; ui.error = 'تعذّر قبول طلبك حالياً. يرجى التواصل مع المتجر.'; return render(); }
@@ -542,6 +542,38 @@ let cm = [], stopCm = null, cmFor = '';
 const cid = () => { let c = store.get('cid'); if (!c || c.length < 20) { c = [...crypto.getRandomValues(new Uint8Array(24))].map(x => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join(''); store.set('cid', c); } return c; };
 const hhmm = m => { const d = m.at?.toDate?.(); return d ? d.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' }) : ''; };
 const bubbles = (list, mine) => list.map(m => `<div class="bub ${m.f === mine ? 'me' : 'other'}"><div>${esc(m.t)}</div><small>${hhmm(m)}</small></div>`).join('') || '<p class="muted center">اكتب رسالتك وسنرد عليك بأقرب وقت.</p>';
+// ---------- حسابي (بدون تسجيل: البيانات على جهاز الزبون) ----------
+const myOrders = () => store.get('myOrders') || [];
+function rememberOrder(d) {
+  const list = [{ n: d.n, at: new Date().toISOString(), total: d.all, items: d.lines.map(l => l.name + ' × ' + l.qty).join('، ').slice(0, 200) }, ...myOrders().filter(o => o.n !== d.n)].slice(0, 15);
+  store.set('myOrders', list);
+}
+let meStatus = {}, meLoaded = false;
+async function loadMyStatus() {
+  if (meLoaded || DEMO || !fb) return; meLoaded = true;
+  for (const o of myOrders().slice(0, 8)) {
+    try { const st = await fb.fs.getDoc(fb.fs.doc(fb.db, 'status', String(o.n))); meStatus[o.n] = TRACK[st.exists() ? st.data().status : 'new'] || ''; } catch { meStatus[o.n] = ''; }
+  }
+  if (location.hash === '#me') { const el = document.getElementById('myorders'); if (el) el.innerHTML = myOrdersHtml(); }
+}
+function myOrdersHtml() {
+  const list = myOrders();
+  return list.map(o => `<div class="branch"><div class="row"><b class="grow">طلب رقم ${o.n}</b><span class="note">${esc(meStatus[o.n] || (DEMO ? '' : 'جارٍ التحقق…'))}</span></div>
+    <div class="muted">${esc(new Date(o.at).toLocaleDateString('ar-IQ'))} · ${money(o.total)}</div><div>${esc(o.items)}</div></div>`).join('') || '<p class="muted center">لا توجد طلبات على هذا الجهاز بعد.</p>';
+}
+function mePage() {
+  const lc = store.get('lastCart');
+  return `<div class="row"><h1 class="grow">👤 حسابي</h1><a class="btn" href="#">رجوع</a></div>
+    <div class="row"><a class="btn grow" href="#" data-act="favOnlyGo">❤️ مفضلتي (${favs.length})</a><a class="btn grow" href="#track">تتبع طلب</a><a class="btn grow" href="#chat">💬 خدمة العملاء</a></div>
+    ${lc && Object.keys(lc).length && !Object.keys(cart).length ? '<button class="gold" data-act="reorder">🔁 اطلب مثل المرة السابقة</button>' : ''}
+    <section class="panel"><h2>طلباتي</h2><div id="myorders">${myOrdersHtml()}</div></section>
+    <section class="panel"><h2>بياناتي المحفوظة</h2><div class="muted">تُحفظ على هاتفك فقط لتسريع طلبك القادم.</div>
+      <label>الاسم<input data-field="name" value="${esc(form.name)}" autocomplete="name"></label>
+      <label>رقم الهاتف<input data-field="phone" type="tel" dir="ltr" placeholder="07XXXXXXXXX" value="${esc(form.phone)}" autocomplete="tel"></label>
+      <label>العنوان<textarea data-field="address" rows="2">${esc(form.address || '')}</textarea></label>
+      <div class="row"><button class="primary grow" data-act="saveMe">حفظ</button><button class="danger grow" data-act="forgetMe">مسح بياناتي من هذا الهاتف</button></div></section>
+    ${pushBox() || '<p class="muted center">🔔 الإشعارات مفعّلة أو غير مدعومة على هذا الجهاز.</p>'}`;
+}
 function helpPage() {
   const v = (t, src) => `<div class="panel"><h2>${t}</h2><video controls playsinline preload="metadata" src="${src}#t=0.4" style="width:100%;max-height:70vh;border-radius:12px;background:#000"></video></div>`;
   return `<div class="row"><h1 class="grow">🎬 فيديوهات تعليمية</h1><a class="btn" href="#">رجوع</a></div>
@@ -845,11 +877,12 @@ function render() {
   if (location.hash === '#admin' && user && !ideas) loadIdeas();
   if (location.hash === '#admin' && user && !blocked) loadBlocked();
   wasOpen = isOpen();
-  view.innerHTML = location.hash === '#admin' ? adminPage() : location.hash === '#cart' ? cartPage() : location.hash === '#blend' ? blendPage() : location.hash === '#track' ? trackPage() : location.hash === '#chat' ? chatPage() : location.hash === '#help' ? helpPage() : shopPage();
+  view.innerHTML = location.hash === '#admin' ? adminPage() : location.hash === '#cart' ? cartPage() : location.hash === '#blend' ? blendPage() : location.hash === '#track' ? trackPage() : location.hash === '#chat' ? chatPage() : location.hash === '#help' ? helpPage() : location.hash === '#me' ? mePage() : shopPage();
+  if (location.hash === '#me') loadMyStatus();
   if (location.hash === '#chat') startChat(); else stopChat();
   const n = lines().reduce((a, l) => a + l.qty, 0);
   document.getElementById('count').textContent = n;
-  const bar = document.getElementById('cartbar'), show = n > 0 && !['#cart', '#admin', '#chat'].includes(location.hash);
+  const bar = document.getElementById('cartbar'), show = n > 0 && !['#cart', '#admin', '#chat', '#me'].includes(location.hash);
   bar.hidden = !show; document.body.classList.toggle('hascart', show);
   if (show) { document.getElementById('cbn').textContent = n; document.getElementById('cbt').textContent = money(lines().reduce((t, l) => t + l.total, 0)); }
 }
@@ -858,6 +891,9 @@ const actions = {
   reload: () => location.reload(),
   ideasRefresh: () => { ideas = null; loadIdeas(); },
   ideaDel: async (_, row) => { try { await fb.fs.deleteDoc(fb.fs.doc(fb.db, 'ideas', row.dataset.id)); toast('تم حذف الفكرة'); ideas = ideas.filter(i => i.id !== row.dataset.id); document.getElementById('ideas').innerHTML = ideasList(); } catch (e) { console.error(e); toast('لم تُحذف الفكرة.', true); } },
+  saveMe: () => { store.set('me', { ...form }); toast('تم حفظ بياناتك'); },
+  forgetMe: () => { if (ui.confirm !== 'me') { ui.confirm = 'me'; toast('اضغط الزر مرة ثانية للتأكيد'); return; } ui.confirm = ''; ['me', 'myOrders', 'lastCart', 'lastOrder', 'fav', 'cid', 'chatName'].forEach(k => { try { localStorage.removeItem(k); } catch {} }); favs = []; meStatus = {}; Object.assign(form, { name: '', phone: '', zone: '', gov: '', address: '', loc: '' }); toast('تم مسح بياناتك من هذا الهاتف'); render(); },
+  favOnlyGo: () => { ui.favOnly = true; location.hash = ''; },
   goBranches: () => document.getElementById('branches')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
   pushYes: () => enablePush(),
   pushLater: () => { store.set('pushAsked', 1); render(); },
