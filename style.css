@@ -122,3 +122,8 @@ box-shadow:0 4px 14px #C9962D55,inset 0 1px 0 #fff;animation:qGlow 2.6s ease-in-
 .phone{display:flex;align-items:stretch;border:2px solid #E3B04B;border-radius:12px;overflow:hidden;background:#fff}
 .phone span{display:flex;align-items:center;padding:0 12px;background:#FBF1D6;font-weight:700;color:#2E1A2B;white-space:nowrap}
 .phone input{border:0!important;flex:1;min-width:0;border-radius:0!important;box-shadow:none!important}
+
+.aimic{width:48px;padding:0;font-size:20px;background:#2E1A2B;color:#fff;border-color:#2E1A2B}.aimic.on{background:#C62828;animation:micp 1s infinite}
+.aiout{max-height:260px;overflow:auto;display:flex;flex-direction:column;gap:6px}
+.aiu{align-self:flex-start;background:#F6E3B0;color:#241620;padding:8px 12px;border-radius:12px;max-width:92%}
+.aib{align-self:flex-end;background:#2E1A2B;color:#fff;padding:8px 12px;border-radius:12px;max-width:92%;line-height:1.6}

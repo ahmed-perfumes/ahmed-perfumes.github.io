@@ -107,9 +107,11 @@ async function save(change, message) {
     ui.confirm = '';
     render();
     toast(message + (DEMO ? ' (تجربة، لم يُحفظ)' : ''));
+    return true;
   } catch (e) {
     console.error(e);
     toast('لم يُحفظ التعديل. تأكد من الإنترنت وصلاحية الحساب.', true);
+    return false;
   }
 }
 
@@ -607,6 +609,102 @@ function adsAdmin() {
   return `<section class="panel"><h2>📢 الإعلانات المتحركة</h2><div class="muted">تتبدّل في أعلى المتجر كل 4 ثوانٍ (حتى 6 إعلانات، ويفضّل ألا تزيد الصور عن 3).</div>
     ${list.map(row).join('') || '<p class="muted">لا توجد إعلانات.</p>'}${list.length < 6 ? '<button class="primary" data-act="adAdd">+ إعلان جديد</button>' : ''}</section>`;
 }
+// ---------- مساعد الإدارة ----------
+function applyTheme() {
+  const t = catalog?.settings?.theme || {}, ok = v => /^#[0-9a-f]{6}$/i.test(v || '');
+  let el = document.getElementById('thm');
+  if (!el) { el = document.createElement('style'); el.id = 'thm'; document.head.appendChild(el); }
+  el.textContent = (ok(t.bg) ? `body{background:${t.bg}!important}` : '') + (ok(t.card) ? `.card,.panel{background:${t.card}!important}` : '');
+}
+const nz = t => String(t || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[.,،؟?!:؛]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+const AI_COLORS = [['ازرق فاتح', '#CFE8FF'], ['ازرق', '#BBDEFB'], ['سماوي', '#D0F4F8'], ['اخضر فاتح', '#DDF3E4'], ['اخضر', '#C8E6C9'], ['وردي', '#FCE4EC'], ['بنفسجي فاتح', '#EADCF4'], ['بنفسجي', '#D9C3EE'],
+  ['اصفر فاتح', '#FFF6C9'], ['اصفر', '#FFF0A8'], ['ذهبي', '#F6E3B0'], ['برتقالي', '#FFE5CC'], ['احمر فاتح', '#FADBD8'], ['احمر', '#F5B7B1'], ['بيج', '#F3EBDD'], ['كريمي', '#FFF8E7'], ['رمادي', '#ECEFF1'], ['ابيض', '#FFFFFF']]
+  .sort((a, b) => b[0].length - a[0].length);
+const aiLog = [];
+const aiNum = t => { let m = t.match(/(\d+)\s*(?:الف|الاف)/); if (m) return Number(m[1]) * 1000; if (/الفين/.test(t)) return 2000; if (/(^| )الف( |$)/.test(t)) return 1000; m = t.match(/\d[\d,]*/); return m ? Number(m[0].replace(/,/g, '')) : null; };
+const AI_HELP = 'أمثلة: «غيّر لون الخلفية إلى أخضر فاتح» · «لون البطاقات وردي» · «ارجع الألوان الأصلية» · «أغلق المتجر» / «افتح المتجر» · «أجور التوصيل داخل بلد 3000» · «أجور التوصيل للمحافظات 5000» · «توصيل مجاني من 50000» · «انشر إعلان: خصم 10%» · «احذف الإعلان» · «فعّل الإعلان 2» · «أوقف الإعلان 1» · «عطر X جديد الأسبوع» · «عطر X غير متوفر» · «عطر X من الأكثر طلباً» · «ابدأ أسبوعاً جديداً» · «حدّث الأكثر طلباً».';
+function aiParse(raw) {
+  const t = nz(raw), has = re => re.test(t), n = aiNum(t);
+  if (!t) return { msg: 'لم أسمع أمراً.' };
+  if (has(/مساعده|اوامر|ماذا تستطيع|ايش تسوي/)) return { msg: AI_HELP };
+  if (has(/(رجع|استرجع|ارجع|اعاده|الغ).*(الوان|لون|خلفيه|مظهر|ثيم)|الوان اصليه|الوان افتراضيه/)) return { msg: 'تمت إعادة الألوان الأصلية', change: c => { const { theme, ...rest } = c.settings; c.settings = rest; } };
+  if (has(/لون|خلفيه|بطاقات|كروت|مظهر/) && !has(/اعلان|توصيل/)) {
+    if (has(/اسود|غامق|داكن|كحلي|ليلي/)) return { msg: 'الألوان الغامقة تُخفي النص في التطبيق. اختر لوناً فاتحاً مثل أزرق فاتح أو أخضر فاتح أو وردي.' };
+    const col = AI_COLORS.find(([k]) => t.includes(k));
+    if (!col) return { msg: 'لم أعرف اللون. الألوان المتاحة: ' + [...AI_COLORS].reverse().map(x => x[0]).join('، ') + '.' };
+    const key = has(/بطاقات|كروت|مربعات/) ? 'card' : 'bg';
+    return { msg: (key === 'bg' ? 'تم تغيير لون الخلفية إلى ' : 'تم تغيير لون البطاقات إلى ') + col[0], change: c => { c.settings = { ...c.settings, theme: { ...(c.settings.theme || {}), [key]: col[1] } }; } };
+  }
+  if (has(/متجر/) && has(/افتح|فتح|شغل/)) return { msg: 'المتجر مفتوح', change: c => { c.settings = { ...c.settings, store: 'open' }; } };
+  if (has(/متجر/) && has(/اغلق|سكر|قفل|اقفل/)) return { msg: 'المتجر مغلق', change: c => { c.settings = { ...c.settings, store: 'closed' }; } };
+  if (has(/متجر|دوام/) && has(/تلقائي|حسب الدوام|اوقات الدوام/)) return { msg: 'المتجر يعمل حسب أوقات الدوام', change: c => { c.settings = { ...c.settings, store: 'auto' }; } };
+  if (has(/توصيل مجاني|مجاني/) && has(/توصيل/)) {
+    if (has(/الغ|ايقاف|اوقف|بدون|عطل/)) return { msg: 'تم إيقاف التوصيل المجاني', change: c => { c.settings = { ...c.settings, freeFrom: 0 }; } };
+    if (n != null) return { msg: 'التوصيل مجاني للطلبات فوق ' + money(n), change: c => { c.settings = { ...c.settings, freeFrom: n }; } };
+    return { msg: 'كم المبلغ؟ مثال: توصيل مجاني من 50000' };
+  }
+  if (has(/توصيل|اجور|اجره/) && n != null && !has(/اعلان/)) {
+    if (has(/خارج|محافظات|محافظه|اطراف/)) return { msg: 'أجور التوصيل للمحافظات والأطراف: ' + money(n), change: c => { c.settings = { ...c.settings, outsideFee: n }; } };
+    if (has(/داخل|بلد/)) return { msg: 'أجور التوصيل داخل بلد: ' + money(n), change: c => { c.settings = { ...c.settings, insideFee: n }; } };
+    return { msg: 'داخل بلد أم المحافظات؟ مثال: أجور التوصيل داخل بلد 3000' };
+  }
+  const ad = t.match(/(فعل|شغل|اوقف|عطل|اطفي).*اعلان\D*(\d+)|اعلان\D*(\d+).*(فعل|شغل|اوقف|عطل|اطفي)/);
+  if (ad) {
+    const on = /فعل|شغل/.test(ad[1] || ad[4]), i = Number(ad[2] || ad[3]) - 1, a = (catalog.settings.ads || [])[i];
+    if (!a) return { msg: 'لا يوجد إعلان متحرك برقم ' + (i + 1) + '. عندك ' + (catalog.settings.ads || []).length + ' إعلان.' };
+    return { msg: (on ? 'تم تفعيل' : 'تم إيقاف') + ' الإعلان ' + (i + 1) + ': ' + a.t, change: c => { const x = c.settings.ads[i]; if (x) x.on = on; } };
+  }
+  if (has(/(احذف|امسح|اخف|الغ|ازل).*(اعلان|اشعار)/)) return { msg: 'تم إخفاء الإعلان أعلى المتجر', change: c => { c.settings = { ...c.settings, notice: '' }; } };
+  if (has(/(انشر|اكتب|ضع|اعلن|اضف).*(اعلان|اشعار)/)) {
+    const txt = String(raw).replace(/^.*?(إعلان|اعلان|إشعار|اشعار)\s*[:：،-]?\s*/, '').trim().slice(0, 200);
+    if (!txt) return { msg: 'اكتب نص الإعلان بعد النقطتين. مثال: انشر إعلان: خصم 10%' };
+    return { msg: 'تم نشر الإعلان أعلى المتجر', change: c => { c.settings = { ...c.settings, notice: txt }; } };
+  }
+  if (has(/(ابدا|بدايه|ابدء).*اسبوع|(امسح|الغ|ازل).*جديد الاسبوع (للجميع|عن الجميع)?$|مسح جديد الاسبوع/)) return { msg: 'بدأ أسبوع جديد: مُسحت علامة «جديد الأسبوع» عن الجميع', change: c => { c.products.forEach(p => { delete p.nw; }); } };
+  if (has(/(حدث|تحديث|حدّث).*(الاكثر طلبا)/)) { actions.autoHot(); return { msg: 'جارٍ تحديث قسم الأكثر طلباً من مبيعات هذا الشهر…', done: true }; }
+  const neg = has(/(الغ|شيل|ازل|احذف|ليس|مو|لا تجعل)/);
+  const op = has(/غير متوفر|نفذ|نفد|خلص|انتهي/) ? 'out' : has(/(^| )(متوفر|توفر|رجع)/) ? 'in' : has(/جديد/) ? (neg ? 'nwOff' : 'nwOn') : has(/اكثر طلبا/) ? (neg ? 'hotOff' : 'hotOn') : '';
+  if (op) {
+    const stop = new Set('عطر عطور اجعل اجعله ضع اضف الى في من قسم جديد الاسبوع الاسبوعي الاكثر اكثر طلبا غير متوفر نفذ نفد خلص انتهي توفر رجع الغ شيل ازل احذف ليس مو لا تجعل هذا هذه'.split(' '));
+    const toks = t.split(' ').filter(w => w && !stop.has(w));
+    if (!toks.length) return { msg: 'ما اسم العطر؟ مثال: عطر ساوفاج جديد الأسبوع' };
+    const hits = catalog.products.filter(p => { const nm = nz(p.n + ' ' + (p.insp || '')); return toks.every(w => nm.includes(w)); });
+    if (!hits.length) return { msg: 'لم أجد عطراً باسم «' + toks.join(' ') + '». جرّب كتابة جزء آخر من الاسم.' };
+    const exact = hits.filter(p => nz(p.n) === toks.join(' '));
+    if (hits.length > 1 && exact.length === 1) hits.splice(0, hits.length, exact[0]);
+    if (hits.length > 1) return { msg: 'وجدت ' + hits.length + ' عطور تطابق الاسم، حدّد أكثر: ' + hits.slice(0, 5).map(p => p.n).join(' · ') + (hits.length > 5 ? ' …' : '') };
+    const h = hits[0], id = h.id, txt = { out: 'غير متوفر', in: 'متوفر', nwOn: 'من جديد الأسبوع', nwOff: 'ليس من جديد الأسبوع', hotOn: 'من الأكثر طلباً', hotOff: 'ليس من الأكثر طلباً' }[op];
+    return { msg: 'تم: ' + h.n + ' ← ' + txt, change: c => { const p = c.products.find(x => x.id === id); if (!p) return; if (op === 'out') p.out = true; else if (op === 'in') delete p.out; else if (op === 'nwOn') p.nw = true; else if (op === 'nwOff') delete p.nw; else if (op === 'hotOn') p.hot = true; else delete p.hot; } };
+  }
+  return { msg: 'لم أفهم الأمر، ولم أنفذ شيئاً. اكتب «مساعدة» لأرى الأمثلة.' };
+}
+function aiShow() { const el = document.getElementById('aiout'); if (el) { el.innerHTML = aiOut(); el.scrollTop = el.scrollHeight; } }
+const aiOut = () => aiLog.slice(-12).map(l => `<div class="${l[0] === 'u' ? 'aiu' : 'aib'}">${l[0] === 'u' ? '🗣️ ' : '🤖 '}${esc(l.slice(1))}</div>`).join('');
+async function aiRun(raw) {
+  raw = String(raw || '').trim();
+  if (!raw) return;
+  aiLog.push('u' + raw);
+  let r; try { r = aiParse(raw); } catch (e) { console.error(e); r = { msg: 'حدث خطأ في فهم الأمر.' }; }
+  if (r.change) { const ok = await save(r.change, r.msg); aiLog.push('b' + (ok ? '✅ ' + r.msg : '⚠️ لم يُحفظ التعديل، تأكد من الإنترنت.')); }
+  else aiLog.push('b' + r.msg);
+  aiShow();
+}
+let arec = null;
+function aiListen() {
+  if (!SR) return toast('المتصفح لا يدعم الأوامر الصوتية.', true);
+  if (arec) { try { arec.stop(); } catch {} return; }
+  arec = new SR(); arec.lang = 'ar-IQ'; arec.interimResults = false; arec.maxAlternatives = 1;
+  const b = () => document.querySelector('.aimic');
+  arec.onstart = () => { b()?.classList.add('on'); toast('🎤 تحدّث الآن بالأمر…'); };
+  arec.onresult = e => aiRun(e.results[0][0].transcript);
+  arec.onerror = e => toast(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'اسمح للمتصفح باستخدام المايكروفون.' : 'لم أسمع جيداً. حاول مرة أخرى.', true);
+  arec.onend = () => { arec = null; b()?.classList.remove('on'); };
+  try { arec.start(); } catch { arec = null; }
+}
+const aiPanel = () => `<section class="panel"><h2>🤖 مساعد الإدارة</h2>
+  <div class="muted">اكتب أو قل أمراً فينفذه مباشرة. هذا المساعد داخل لوحتك فقط ولا يراه أحد غيرك. اكتب «مساعدة» لرؤية الأمثلة.</div>
+  <form id="aiform" class="row"><input class="grow" name="cmd" placeholder="مثال: غيّر لون الخلفية إلى أخضر فاتح" autocomplete="off" aria-label="الأمر">${SR ? '<button type="button" class="aimic" data-act="aiVoice" aria-label="تحدّث بالأمر">🎤</button>' : ''}<button class="primary">نفّذ</button></form>
+  <div id="aiout" class="aiout">${aiOut()}</div></section>`;
 // ---------- التحكم الصوتي ----------
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
@@ -944,6 +1042,7 @@ function adminPage() {
       <label>اكتب اسم العطر واختره من القائمة (اتركه فارغاً لإخفائه)<input name="pick" list="pickList" autocomplete="off" value="${esc(product(st.pick) ? product(st.pick).n + ' | ' + (section(product(st.pick).s)?.name || '') : '')}"></label>
       <datalist id="pickList">${catalog.products.filter(p => section(p.s)).map(p => `<option value="${esc(p.n + ' | ' + section(p.s).name)}">`).join('')}</datalist>
       <button class="primary">حفظ</button></form>
+    ${aiPanel()}
     ${adsAdmin()}
     <form class="panel" id="notice"><h2>الإعلان أعلى المتجر</h2>
       <label>النص (اتركه فارغاً لإخفائه)<textarea name="notice" rows="2" maxlength="200" placeholder="مثلاً: توصيل مجاني هذا الأسبوع">${esc(st.notice || '')}</textarea></label>
@@ -973,6 +1072,7 @@ function adminPage() {
 // ---------- العرض والأحداث ----------
 function render() {
   if (!catalog) return;
+  applyTheme();
   if (location.hash === '#admin' && user && !codes) loadCodes();
   if (location.hash === '#admin' && user && !ideas) loadIdeas();
   if (location.hash === '#admin' && user && instN === null) loadInstalls();
@@ -1022,6 +1122,7 @@ const actions = {
     }, 'تم حفظ الإعلان');
   },
   voice: startVoice,
+  aiVoice: aiListen,
   goBranches: () => document.getElementById('branches')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
   pushYes: () => enablePush(),
   pushLater: () => { store.set('pushAsked', 1); render(); },
@@ -1334,6 +1435,7 @@ view.addEventListener('submit', async e => {
     if (v && !p) return toast('اختر العطر من القائمة المنسدلة.', true);
     save(c => { c.settings = { ...c.settings, pick: p ? p.id : '' }; }, p ? 'عطر اليوم: ' + p.n : 'تم إخفاء عطر اليوم');
   }
+  if (f.id === 'aiform') { f.elements.cmd.value = ''; return aiRun(data.cmd); }
   if (f.id === 'notice') save(c => { c.settings = { ...c.settings, notice: data.notice.trim() }; }, data.notice.trim() ? 'تم نشر الإعلان' : 'تم إخفاء الإعلان');
   if (f.id === 'settings') {
     const maps = [data.map1, data.map2].map(x => String(x || '').trim());
