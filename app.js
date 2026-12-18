@@ -75,7 +75,7 @@ async function start() {
     const instance = app.initializeApp({ ...config, messagingSenderId: config.messagingSenderId || String(config.appId).split(':')[1] });
     const db = fs.getFirestore(instance);
     fb = { app: instance, fs, au, db, auth: au.getAuth(instance), ref: fs.doc(db, 'shop', 'catalog') };
-    au.onAuthStateChanged(fb.auth, u => { user = u; codes = null; ideas = null; blocked = null; instN = null; watchChats(); watchOrders(); watchMonth(); if (catalog && location.hash === '#admin') render(); });
+    au.onAuthStateChanged(fb.auth, u => { user = u; paintAi(); codes = null; ideas = null; blocked = null; instN = null; watchChats(); watchOrders(); watchMonth(); if (catalog && location.hash === '#admin') render(); });
     fs.onSnapshot(fb.ref, snap => {
       // قبل أول حفظ من الإدارة تُعرض القائمة الأصلية
       catalog = snap.exists() ? snap.data() : clone(seed);
@@ -623,8 +623,9 @@ const AI_COLORS = [['ازرق فاتح', '#CFE8FF'], ['ازرق', '#BBDEFB'], ['
 const aiLog = Array.isArray(store.get('ailog')) ? store.get('ailog').slice(-50) : [];
 const aiSave = () => store.set('ailog', aiLog.slice(-50));
 const aiNum = t => { let m = t.match(/(\d+)\s*(?:الف|الاف)/); if (m) return Number(m[1]) * 1000; if (/الفين/.test(t)) return 2000; if (/(^| )الف( |$)/.test(t)) return 1000; m = t.match(/\d[\d,]*/); return m ? Number(m[0].replace(/,/g, '')) : null; };
-const AI_HELP = 'يفهم صيغاً كثيرة وباللهجة العراقية أيضاً، ومنها أسئلة: «كم طلب جديد؟» · «كم مبيعات اليوم؟» · «شكد عطر غير متوفر؟» · «كم ثبّت التطبيق؟» · «ما أكثر عطر مبيعاً؟» · «شنو حالة المتجر؟» · «شكد التوصيل؟». وأوامر: «أضف عطر اسمه إلى قسم 30 مل 5 آلاف» · «عدّل سعر عطر X إلى 10000» · «عدّل سعر قسم 5 آلاف إلى 6000» · «انقل عطر X إلى قسم VIP 30 مل 10 آلاف» · «خلي عطر X كمية 20» · «خلي كل عطور قسم 5 آلاف كمية 50» · «اظهر العطور التي بلا صورة مكونات». وأوامر أخرى: ' + 'أمثلة: «غيّر لون الخلفية إلى أخضر فاتح» · «لون البطاقات وردي» · «ارجع الألوان الأصلية» · «أغلق المتجر» / «افتح المتجر» · «أجور التوصيل داخل بلد 3000» · «أجور التوصيل للمحافظات 5000» · «توصيل مجاني من 50000» · «انشر إعلان: خصم 10%» · «احذف الإعلان» · «فعّل الإعلان 2» · «أوقف الإعلان 1» · «عطر X جديد الأسبوع» · «عطر X غير متوفر» · «عطر X من الأكثر طلباً» · «ابدأ أسبوعاً جديداً» · «حدّث الأكثر طلباً».';
+const AI_HELP = 'يفهم صيغاً كثيرة وباللهجة العراقية أيضاً، ومنها أسئلة: «كم طلب جديد؟» · «كم مبيعات اليوم؟» · «شكد عطر غير متوفر؟» · «كم ثبّت التطبيق؟» · «ما أكثر عطر مبيعاً؟» · «شنو حالة المتجر؟» · «شكد التوصيل؟». وأوامر: «أضف عطر اسمه إلى قسم 30 مل 5 آلاف» · «عدّل سعر عطر X إلى 10000» · «عدّل سعر قسم 5 آلاف إلى 6000» · «انقل عطر X إلى قسم VIP 30 مل 10 آلاف» · «خلي عطر X كمية 20» · «خلي كل عطور قسم 5 آلاف كمية 50» · «اظهر العطور التي بلا صورة مكونات». «احذف العطور المكررة» (يطلب تأكيداً) · «روح للصفحة الرئيسية» · «اجعل عطر X عطر اليوم» · «الدوام من 10 صباحاً إلى 11 مساءً» · «ما حالة الطلب 1005» · «اجعل الطلب 1005 مشحون» · «أضف كود خصم SAVE10 بنسبة 10» · «اعرض العطور غير المتوفرة». وأوامر أخرى: ' + 'أمثلة: «غيّر لون الخلفية إلى أخضر فاتح» · «لون البطاقات وردي» · «ارجع الألوان الأصلية» · «أغلق المتجر» / «افتح المتجر» · «أجور التوصيل داخل بلد 3000» · «أجور التوصيل للمحافظات 5000» · «توصيل مجاني من 50000» · «انشر إعلان: خصم 10%» · «احذف الإعلان» · «فعّل الإعلان 2» · «أوقف الإعلان 1» · «عطر X جديد الأسبوع» · «عطر X غير متوفر» · «عطر X من الأكثر طلباً» · «ابدأ أسبوعاً جديداً» · «حدّث الأكثر طلباً».';
 const AI_SYN = [
+  ['الجديد|الجديده|جديده', 'جديد'], ['المكرر|المكرره|المكررات|مكرره|مكررات', 'مكرر'], ['المتوفره|المتوفر|متوفره', 'متوفر'], ['الناقصه|ناقصه', 'ناقص'], ['المنتهيه|منتهيه', 'منتهي'],
   ['زرقاء|زرقا', 'ازرق'], ['خضراء|خضرا', 'اخضر'], ['حمراء|حمرا', 'احمر'], ['صفراء|صفرا', 'اصفر'], ['بيضاء|بيضا', 'ابيض'],
   ['الفاتحه|فاتحه|الفاتح', 'فاتح'], ['سمائي|سمايي|لبني', 'ازرق فاتح'], ['زهري|روز', 'وردي'], ['تركوازي|تركواز|فيروزي', 'سماوي'],
   ['رصاصي|فضي', 'رمادي'], ['ليلكي|لافندر|موف', 'بنفسجي فاتح'], ['كريم', 'كريمي'], ['بيجي', 'بيج'], ['ثلجي|ناصع', 'ابيض'], ['ليموني', 'اصفر فاتح'],
@@ -667,12 +668,94 @@ function aiSection(text) {
   return hit.length ? { many: hit } : { none: true };
 }
 const aiSecMsg = (r, q) => (r.many ? 'وجدت أكثر من قسم: ' + r.many.map(s => s.name).join(' · ') + '. حدّد أكثر.' : q + ' الأقسام: ' + catalog.sections.map(s => s.name).join(' · '));
+let aiPending = null;
 function aiParse(raw) {
   const t = aiPre(raw), has = re => re.test(t), n = aiNum(t), P = catalog.products, st = catalog.settings;
   if (!t) return { msg: 'لم أسمع أمراً.' };
+  if (aiPending) {
+    const pend = aiPending; aiPending = null;
+    if (/^(نعم|ايوه|ايه|اي|اكيد|تاكيد|اكد|نفذ|موافق|تمام|اوك|ok|احذف|احذفها|امسح)( |$)/.test(t)) return pend.go();
+    if (/^(لا|الغ|الغاء|تراجع|لا تحذف|كلا)( |$)/.test(t)) return { msg: 'تم الإلغاء، لم يُحذف شيء.' };
+  }
+  // ---------- التنقل ----------
+  if (has(/(روح|اذهب|انتقل|خذني|وديني|ودني|رجعني|رجع|ارجع|افتح|اعرض|ورني|سير|توجه)/) && has(/(صفحه|الرئيسيه|رئيسيه|البدايه|الهوم|الاداره|لوحه|السله|التتبع|تتبع|الخلطه|فيديو|فيديوهات|الدردشه|خدمه العملاء|الفروع|للمتجر|الى المتجر|الي المتجر|الواجهه)/) && !has(/(الوان|لون|خلفيه)/)) {
+    const to = has(/(الاداره|لوحه)/) ? ['#admin', 'لوحة الإدارة'] : has(/السله/) ? ['#cart', 'السلة'] : has(/تتبع/) ? ['#track', 'تتبع الطلب'] : has(/الخلطه/) ? ['#blend', 'الخلطة'] : has(/فيديو/) ? ['#help', 'الفيديوهات'] : has(/(الدردشه|خدمه العملاء)/) ? ['#chat', 'الدردشة'] : has(/الفروع/) ? ['#branches', 'الفروع'] : ['#', 'الصفحة الرئيسية'];
+    return { msg: 'تم، ذهبت إلى ' + to[1], run: () => { aiOpen(false); if (to[0] === '#branches') { location.hash = '#'; setTimeout(() => document.getElementById('branches')?.scrollIntoView({ behavior: 'smooth' }), 300); } else { location.hash = to[0] === '#' ? '' : to[0]; if (to[0] === '#') render(); } scrollTo(0, 0); } };
+  }
   if (has(/^(مرحبا|اهلا|هلا|السلام عليكم|سلام|صباح الخير|مساء الخير|هلو|شلونك|شخبارك)/)) return { msg: 'أهلاً بك! أنا مساعد الإدارة. اكتب «مساعدة» لأرى ما أستطيع فعله.' };
   if (has(/^(مشكور|يسلمو|تسلم|ممتاز|حلو|زين|اوكي|ok)$/)) return { msg: 'عفواً، في خدمتك 🌹' };
   if (has(/مساعده|اوامر|ماذا تستطيع|ايش تسوي|شنو تسوي|شنو تكدر|كيف استخدمك|ساعدني|تعليمات/)) return { msg: AI_HELP };
+  // ---------- حذف المكرر ----------
+  if (has(/مكرر|مكرره|مكررات|اكثر من مره|نفس الاسم|تكرار|مضاعف/)) {
+    const g = {}; catalog.products.forEach(p => { const k = p.s + '|' + nz(p.n); (g[k] ||= []).push(p); });
+    const rank = p => (p.ing ? 4 : 0) + (p.img ? 2 : 0) + (p.q != null ? 1 : 0);
+    const del = [], names = [];
+    Object.values(g).filter(a => a.length > 1).forEach(a => { const keep = [...a].sort((x, y) => rank(y) - rank(x))[0]; names.push(keep.n); a.forEach(p => { if (p !== keep) del.push(p.id); }); });
+    if (!del.length) return { msg: 'لا توجد عطور مكررة في الأقسام 👌' };
+    if (!has(/(احذف|امسح|ازل|شيل|نظف|الغ|خلص|رتب)/)) return { msg: 'عندك ' + del.length + ' عطر مكرر (في ' + names.length + ' اسم)، مثل: ' + names.slice(0, 6).join(' · ') + '. لحذفها قل: احذف العطور المكررة' };
+    const ids = new Set(del);
+    aiPending = { go: () => ({ msg: 'تم حذف ' + ids.size + ' عطر مكرر وبقي عطر واحد من كل اسم', change: c => { c.products = c.products.filter(p => !ids.has(p.id)); } }) };
+    return { msg: '⚠️ سأحذف ' + del.length + ' عطراً مكرراً (في ' + names.length + ' اسم) وأُبقي واحداً من كل اسم، مفضّلاً الذي له صورة. أمثلة: ' + names.slice(0, 6).join(' · ') + '. للتأكيد اكتب «نعم» (أي كلمة أخرى تلغي الأمر).' };
+  }
+  // ---------- عطر اليوم ----------
+  if (has(/عطر اليوم/) && has(/(اجعل|خلي|ضع|حدد|اختر|غير|بدل|الغ|شيل|امسح)/)) {
+    if (has(/(الغ|شيل|امسح|بدون|ازل)/)) return { msg: 'تم إلغاء عطر اليوم', change: c => { c.settings = { ...c.settings, pick: '' }; } };
+    const stopD = new Set('عطر اليوم اجعل اجعله خلي خليه ضع حدد اختر غير بدل هو ك يكون العطر الى الي'.split(' '));
+    const toks = t.split(' ').filter(w => w && !stopD.has(w)); if (!toks.length) return { msg: 'ما اسم العطر؟ مثال: اجعل عطر ساوفاج عطر اليوم' };
+    const hits = P.filter(p => { const nm = nz(p.n + ' ' + (p.insp || '')); return toks.every(w => nm.includes(w)); });
+    const ex = hits.filter(p => nz(p.n) === toks.join(' ')), one = hits.length === 1 ? hits[0] : ex.length >= 1 ? ex[0] : null;
+    if (!hits.length) return { msg: 'لم أجد عطراً باسم «' + toks.join(' ') + '».' };
+    if (!one) return { msg: 'وجدت ' + hits.length + ' عطور تطابق الاسم، حدّد أكثر: ' + hits.slice(0, 5).map(p => p.n).join(' · ') };
+    return { msg: 'عطر اليوم الآن: ' + one.n, change: c => { c.settings = { ...c.settings, pick: one.id }; } };
+  }
+  // ---------- الدوام ----------
+  if (has(/(دوام|اوقات|ساعات|الدوام)/) && has(/(من).*(الي|الى|حتي|لغايه)/) && !has(/توصيل/)) {
+    const tm = [...t.matchAll(/(\d{1,2})\s*(صباحا|مساء|ظهرا|ليلا|عصرا|ص|م)?/g)];
+    if (tm.length >= 2) {
+      const cv = m => { let h = Number(m[1]); const u = m[2] || ''; if (/مساء|عصرا|^م$/.test(u) && h < 12) h += 12; else if (/ليلا/.test(u)) h = h === 12 ? 0 : (h < 12 && h >= 6 ? h + 12 : h); else if (/ظهرا/.test(u) && h < 7) h += 12; else if (/صباحا|^ص$/.test(u) && h === 12) h = 0; return h; };
+      const a = cv(tm[0]), b = cv(tm[1]); if (a > 23 || b > 23) return { msg: 'الساعة غير صحيحة.' };
+      const f2 = x => String(x).padStart(2, '0') + ':00';
+      return { msg: 'تم ضبط الدوام من ' + f2(a) + ' إلى ' + f2(b), change: c => { c.settings = { ...c.settings, from: f2(a), to: f2(b) }; } };
+    }
+    return { msg: 'اكتب الوقتين، مثال: الدوام من 10 صباحاً إلى 11 مساءً' };
+  }
+  // ---------- حالة الطلب ----------
+  { const on = t.match(/(?:طلب|الطلب|طلبيه|اوردر)\s*(?:رقم)?\s*(\d{4,})/);
+    if (on) {
+      const num = Number(on[1]), o = (orders || []).find(x => x.n === num);
+      const stt = has(/(ملغي|الغ|الغاء|يلغي|كنسل)/) ? 'cancelled' : has(/(مرتجع|ارجاع|رجع|يرجع|راجع)/) ? 'returned' : has(/(مسلم|سلم|تسليم|وصل|توصل|تم التوصيل|تم التسليم|استلم)/) ? 'delivered' : has(/(مشحون|اشحن|شحن|ارسل|ارسال|قيد التوصيل|خرج)/) ? 'shipped' : has(/(جديد|اعد|ارجع الى جديد)/) ? 'new' : '';
+      const verb = has(/(اجعل|خلي|غير|حول|بدل|سلم|اشحن|الغ|ارسل|ضع|حدث|سوي|اعتبر|خليه|اجعله)/);
+      if (!o) return { msg: orders ? 'لم أجد الطلب ' + num + ' ضمن الطلبات المحمّلة. افتح لوحة الإدارة وتأكد من الرقم.' : 'الطلبات لم تُحمّل بعد، أعد المحاولة بعد لحظة.' };
+      if (stt && verb) return { msg: 'جارٍ تغيير الطلب ' + num + ' إلى «' + STATUS[stt] + '»…', run: () => actions.status(num + ':' + stt) };
+      return { msg: 'الطلب ' + num + ': ' + STATUS[o.status] + ' · ' + o.name + ' · ' + o.place + ' · المجموع ' + money(sum(o) + (o.fee || 0)) };
+    } }
+  // ---------- أكواد الخصم ----------
+  if (has(/(كود|اكواد|رمز|كوبون)/) && has(/(خصم|كود|اكواد)/)) {
+    const m = String(raw).match(/[A-Za-z][A-Za-z0-9_-]{2,19}/), code = m ? m[0].toUpperCase() : '';
+    if (has(/(اضف|انشئ|سوي|اعمل|ضيف|جديد)/) && !has(/(اعرض|كم|ما هي)/)) {
+      const rest = nz(String(raw).replace(code, ' ')), pn = rest.match(/(\d{1,3})/);
+      if (!code) return { msg: 'اكتب الكود بالإنجليزية، مثال: أضف كود خصم SAVE10 بنسبة 10' };
+      if (!pn || Number(pn[1]) < 1 || Number(pn[1]) > 100) return { msg: 'ما نسبة الخصم (1 إلى 100)؟ مثال: أضف كود خصم ' + code + ' بنسبة 10' };
+      const pct = Number(pn[1]);
+      return { msg: 'تمت إضافة كود الخصم ' + code + ' بنسبة ' + pct + '%', run: () => codeWrite(code, () => fb.fs.setDoc(fb.fs.doc(fb.db, 'codes', code), { pct, on: true }), 'تمت إضافة الكود ' + code) };
+    }
+    if (has(/(عطل|اوقف|وقف|الغ|فعل|شغل)/) && code) {
+      const c = (codes || []).find(x => x.code === code); if (!c) return { msg: codes ? 'لا يوجد كود باسم ' + code : 'افتح لوحة الإدارة أولاً ليُحمَّل قسم الأكواد ثم أعد الأمر.' };
+      const on = has(/(فعل|شغل)/);
+      return { msg: (on ? 'تم تفعيل الكود ' : 'تم إيقاف الكود ') + code, run: () => codeWrite(code, () => fb.fs.setDoc(fb.fs.doc(fb.db, 'codes', code), { pct: c.pct, on }), on ? 'تم تفعيل الكود' : 'تم إيقاف الكود') };
+    }
+    if (has(/(احذف|امسح|ازل|شيل)/) && code) return { msg: 'حذف الأكواد من لوحة «أكواد الخصم» بزر الحذف، لا أحذفها من هنا.' };
+    if (has(/(اعرض|كم|ما هي|اظهر|قائمه|عدد)/)) return { msg: codes ? (codes.length ? 'أكواد الخصم: ' + codes.map(c => c.code + ' (' + c.pct + '%' + (c.on ? '' : ' موقوف') + ')').join(' · ') : 'لا توجد أكواد خصم.') : 'افتح لوحة الإدارة أولاً ليُحمَّل قسم الأكواد ثم أعد السؤال.' };
+  }
+  // ---------- قوائم ----------
+  if (has(/(اعرض|اظهر|اذكر|اسماء|اسم|قائمه|ورني|وين|شنو|ما هي|ما هو)/) && has(/عطر|عطور/)) {
+    const list = (arr, title) => ({ msg: arr.length ? title + ' (' + arr.length + '): ' + arr.slice(0, 15).map(p => p.n).join(' · ') + (arr.length > 15 ? ' …' : '') : title + ': لا يوجد.' });
+    if (has(/غير متوفر|ناقص|خلص|نفذ|نفد|ماكو/)) return list(P.filter(p => p.out), 'العطور غير المتوفرة');
+    if (has(/جديد/)) return list(P.filter(p => p.nw), 'عطور الأسبوع الجديدة');
+    if (has(/اكثر طلبا|رائج|مطلوب/)) return list(P.filter(p => p.hot), 'الأكثر طلباً');
+    if (has(/(بدون|بلا|ما فيها|ماكو|ناقص).*صوره|صوره.*(ناقصه|مفقوده)/) && !has(/مكونات/)) return list(P.filter(p => !p.img), 'العطور بلا صورة');
+    if (has(/(كميه|مخزون).*(قليل|منخفض|ينفذ|اقل)|قليله الكميه|على وشك/)) return list(P.filter(p => p.q != null && p.q <= 3 && !p.out), 'العطور التي كميتها قليلة (3 أو أقل)');
+  }
   // ---------- إضافة عطر / سعر / كمية / مكونات ----------
   if (has(/(اضف|ضيف|زيد|اضافه|انشئ|اعمل|سوي|اضيف|ادخل)/) && has(/عطر/) && has(/(الي|الى|في|ضمن|لقسم|بقسم|قسم)/) && !has(/اعلان|متجر/)) {
     const m = String(raw).match(/عطر(?:اً|ا)?(?:\s+جديد)?\s+(.+?)\s+(?:إلى|الى|الي|إلي|في|ضمن|لقسم|بقسم)\s*(?:قسم\s*)?(.+)$/);
@@ -865,11 +948,19 @@ function aiListen() {
   arec.onend = () => { arec = null; b()?.classList.remove('on'); };
   try { arec.start(); } catch { arec = null; }
 }
-const aiPanel = () => `<section class="panel"><h2>🤖 مساعد الإدارة</h2>
+const aiPanel = () => `<section class="panel"><div class="row"><h2 class="grow">🤖 مساعد الإدارة</h2><button type="button" data-act="aiClose" aria-label="إغلاق">✖</button></div>
   <div class="muted">اكتب أو قل أمراً فينفذه مباشرة. هذا المساعد داخل لوحتك فقط ولا يراه أحد غيرك. اكتب «مساعدة» لرؤية الأمثلة.</div>
   <form id="aiform" class="row"><input class="grow" name="cmd" placeholder="مثال: غيّر لون الخلفية إلى أخضر فاتح" autocomplete="off" aria-label="الأمر">${SR ? '<button type="button" class="aimic" data-act="aiVoice" aria-label="تحدّث بالأمر">🎤</button>' : ''}<button class="primary">نفّذ</button></form>
   <div id="aiout" class="aiout">${aiOut()}</div>
   <button type="button" class="danger" data-act="aiClear">🗑️ حذف الأسئلة والأجوبة</button></section>`;
+const aiBox = document.createElement('div'); aiBox.id = 'aibox'; aiBox.hidden = true; document.body.appendChild(aiBox);
+const aiBtn = document.createElement('button'); aiBtn.id = 'aibtn'; aiBtn.type = 'button'; aiBtn.className = 'btn ghost'; aiBtn.hidden = true; aiBtn.textContent = '🤖'; aiBtn.setAttribute('aria-label', 'مساعد الإدارة');
+document.querySelector('header nav')?.prepend(aiBtn);
+function aiOpen(on) { if (on == null) on = aiBox.hidden; if (on) { aiBox.innerHTML = aiPanel(); aiBox.hidden = false; aiShow(); setTimeout(() => aiBox.querySelector('[name=cmd]')?.focus(), 50); } else aiBox.hidden = true; }
+function paintAi() { const show = !!user || (DEMO && location.hash === '#admin'); aiBtn.hidden = !show; if (!show) aiBox.hidden = true; }
+aiBtn.addEventListener('click', () => aiOpen());
+aiBox.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el && actions[el.dataset.act]) actions[el.dataset.act](el.dataset.id, null); });
+aiBox.addEventListener('submit', e => { e.preventDefault(); const f = e.target, v = f.elements.cmd.value; f.elements.cmd.value = ''; aiRun(v); });
 // ---------- التحكم الصوتي ----------
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
@@ -1207,7 +1298,6 @@ function adminPage() {
       <label>اكتب اسم العطر واختره من القائمة (اتركه فارغاً لإخفائه)<input name="pick" list="pickList" autocomplete="off" value="${esc(product(st.pick) ? product(st.pick).n + ' | ' + (section(product(st.pick).s)?.name || '') : '')}"></label>
       <datalist id="pickList">${catalog.products.filter(p => section(p.s)).map(p => `<option value="${esc(p.n + ' | ' + section(p.s).name)}">`).join('')}</datalist>
       <button class="primary">حفظ</button></form>
-    ${aiPanel()}
     ${adsAdmin()}
     <form class="panel" id="notice"><h2>الإعلان أعلى المتجر</h2>
       <label>النص (اتركه فارغاً لإخفائه)<textarea name="notice" rows="2" maxlength="200" placeholder="مثلاً: توصيل مجاني هذا الأسبوع">${esc(st.notice || '')}</textarea></label>
@@ -1237,7 +1327,7 @@ function adminPage() {
 // ---------- العرض والأحداث ----------
 function render() {
   if (!catalog) return;
-  applyTheme();
+  applyTheme(); paintAi();
   if (location.hash === '#admin' && user && !codes) loadCodes();
   if (location.hash === '#admin' && user && !ideas) loadIdeas();
   if (location.hash === '#admin' && user && instN === null) loadInstalls();
@@ -1288,6 +1378,7 @@ const actions = {
   },
   voice: startVoice,
   aiVoice: aiListen,
+  aiClose: () => aiOpen(false),
   noIngOff: () => { ui.noIng = false; ui.alimit = 30; render(); },
   aiClear: () => { aiLog.length = 0; store.set('ailog', []); aiShow(); toast('تم حذف الأسئلة والأجوبة'); },
   goBranches: () => document.getElementById('branches')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
