@@ -36,6 +36,7 @@ const store = {
 };
 
 let catalog = null, user = null, fb = null;
+// (الدوال المساعدة للبحث تأتي بعد تعريف nz)
 let cart = store.get('cart') || {};
 let favs = store.get('fav') || [];
 const form = { name: '', phone: '', zone: '', gov: '', area: '', near: '', ...store.get('me') };
@@ -132,7 +133,7 @@ function blendLine(key, qty) {
 }
 function blendResults() {
   const q = blend.q.trim().toLowerCase();
-  const found = ordered(catalog.products).filter(p => usable(p.id) && !blend.ids.includes(p.id) && (blend.sec === 'all' || p.s === blend.sec) && (p.n + ' ' + (p.insp || '')).toLowerCase().includes(q));
+  const found = ordered(catalog.products).filter(p => usable(p.id) && !blend.ids.includes(p.id) && (blend.sec === 'all' || p.s === blend.sec) && pmatch(p, q));
   const rows = found.slice(0, blend.limit).map(p => `<div class="row line"><div class="grow"><b>${esc(p.n)}</b><div class="muted">${tierName(p)} · تصبح الخلطة ${money(blendPrice([...blend.ids, p.id], blend.size))}</div></div>
     <button data-act="bpick" data-id="${esc(p.id)}">أضف للخلطة</button></div>`).join('');
   return `<div class="muted">${found.length} عطر متوفر</div>${rows || '<p class="muted">لا يوجد عطر بهذا الاسم.</p>'}
@@ -190,7 +191,7 @@ const card = p => {
 };
 function shopList() {
   const q = ui.q.trim().toLowerCase();
-  const all = ordered(catalog.products).filter(p => (!ui.tier || (ui.tier === '__new' ? p.nw : ui.tier === '__hot' ? p.hot : p.s === ui.tier)) && (!ui.favOnly || favs.includes(p.id)) && (p.n + ' ' + (p.insp || '')).toLowerCase().includes(q) && section(p.s));
+  const all = ordered(catalog.products).filter(p => (!ui.tier || (ui.tier === '__new' ? p.nw : ui.tier === '__hot' ? p.hot : p.s === ui.tier)) && (!ui.favOnly || favs.includes(p.id)) && pmatch(p, q) && section(p.s));
   const hot = !ui.tier && !q && !ui.favOnly ? catalog.products.filter(p => p.hot && !p.out && section(p.s)) : [];
   const nw = !ui.tier && !q && !ui.favOnly ? catalog.products.filter(p => p.nw && !p.out && section(p.s)) : [];
   return `${nw.length ? `<h2>🆕 عطور الأسبوع الجديدة</h2><div class="grid">${nw.map(card).join('')}</div>` : ''}${hot.length ? `<h2>⭐ الأكثر طلباً</h2><div class="grid">${hot.map(card).join('')}</div>` : ''}${nw.length || hot.length ? '<h2>كل العطور</h2>' : ''}
@@ -610,6 +611,23 @@ function adsAdmin() {
     ${list.map(row).join('') || '<p class="muted">لا توجد إعلانات.</p>'}${list.length < 6 ? '<button class="primary" data-act="adAdd">+ إعلان جديد</button>' : ''}</section>`;
 }
 // ---------- مساعد الإدارة ----------
+// ---------- بحث مرن (يتسامح مع اختلاف الإملاء والنطق) ----------
+const SK_MAP = { ث: 'س', ص: 'س', ظ: 'ز', ذ: 'ز', ط: 'ت', ق: 'ك' };
+const skel = s => nz(s).replace(/[اويءئؤ]/g, '').replace(/[ثصظذطق]/g, c => SK_MAP[c]).replace(/(.)\1+/g, '$1');
+const pkeys = new WeakMap();
+function pinfo(p) { let i = pkeys.get(p); if (!i) { const key = nz(p.n + ' ' + (p.insp || '')); const sk = skel(key); i = { key, sk, skn: sk.replace(/ /g, ''), words: key.split(' ').map(skel).filter(Boolean) }; pkeys.set(p, i); } return i; }
+function lev(a, b) { const m = a.length, n = b.length; let prev = Array.from({ length: n + 1 }, (_, j) => j); for (let i = 1; i <= m; i++) { const cur = [i]; for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = cur; } return prev[n]; }
+function pmatch(p, q) {
+  const toks = nz(q).split(' ').filter(Boolean); if (!toks.length) return true;
+  const info = pinfo(p);
+  return toks.every(tk => [tk, tk.replace(/^ال(?=.{3,})/, '')].some(t2 => {
+    if (info.key.includes(t2)) return true;
+    const sk = skel(t2); if (sk.length < 2) return false;
+    if (sk.length < 3) return info.words.includes(sk);
+    if (info.sk.includes(sk) || info.skn.includes(sk)) return true;
+    return sk.length >= 5 && info.words.some(w => Math.abs(w.length - sk.length) <= 1 && lev(w, sk) <= (sk.length >= 8 ? 2 : 1));
+  }));
+}
 function applyTheme() {
   const t = catalog?.settings?.theme || {}, ok = v => /^#[0-9a-f]{6}$/i.test(v || '');
   let el = document.getElementById('thm');
@@ -1027,13 +1045,15 @@ const VCMD = [
   [/فيديو|فيديوهات|تعليم|مساعدة/, '#help'], [/دردشة|خدمة العملاء|كلمني|محادثة/, '#chat'],
 ];
 function vmsg(t) { const m = document.getElementById('vmsg'); if (m) { m.textContent = t; m.hidden = !t; } }
-function voiceDo(text) {
+function voiceDo(text, alts = []) {
   const t = text.trim().replace(/[.،؟?!]/g, '');
   if (!t) return vmsg('لم أسمع شيئاً. حاول مرة أخرى.');
   if (/^(ال)?(مفضل|مفضلة|المفضلة)/.test(t)) { ui.favOnly = true; ui.q = ''; render(); return vmsg('🎤 «' + t + '» ← المفضلة'); }
   if (/فرع|فروع|عنوان|موقع/.test(t)) { location.hash = '#'; setTimeout(() => document.getElementById('branches')?.scrollIntoView({ behavior: 'smooth' }), 250); return; }
   for (const [re, h] of VCMD) if (re.test(t) && t.split(/\s+/).length <= 4) { location.hash = h; return; }
-  ui.q = t.replace(/^(ابحث عن|ابحث|دور على|أريد|اريد|اعطني|أعطني)\s+/, ''); ui.favOnly = false; ui.tier = ''; ui.limit = 18; render();
+  const clean = x => { let y = String(x).trim().replace(/[.،؟?!]/g, ''), z; do { z = y; y = y.replace(/^(ابحث عن|ابحث|دور على|أريد|اريد|اعطني|أعطني|عطر|عطور|العطر)\s+/, ''); } while (y !== z); return y; };
+  const cands = [t, ...alts.filter(a => a && a !== t)].map(clean).filter(Boolean);
+  ui.q = cands.find(c => catalog.products.some(p => section(p.s) && pmatch(p, c))) || cands[0] || t; ui.favOnly = false; ui.tier = ''; ui.limit = 18; render();
   const n = document.querySelectorAll('#list .card').length;
   vmsg('🎤 «' + ui.q + '» — ' + (n ? 'وجدت ' + n + (n >= 18 ? '+' : '') + ' نتيجة' : 'لا توجد نتائج، جرّب اسماً آخر'));
 }
@@ -1041,10 +1061,10 @@ function startVoice() {
   if (!SR) return toast('المتصفح لا يدعم الأوامر الصوتية.', true);
   if (rec) { try { rec.stop(); } catch {} return; }
   const btn = () => document.querySelector('.mic');
-  rec = new SR(); rec.lang = 'ar-IQ'; rec.interimResults = false; rec.maxAlternatives = 1;
+  rec = new SR(); rec.lang = 'ar-IQ'; rec.interimResults = false; rec.maxAlternatives = 5;
   let got = false;
   rec.onstart = () => { btn()?.classList.add('on'); vmsg('🎤 أنا أستمع… قل اسم العطر'); };
-  rec.onresult = e => { got = true; voiceDo(e.results[0][0].transcript); };
+  rec.onresult = e => { got = true; const r0 = e.results[0]; voiceDo(r0[0].transcript, [...r0].slice(1).map(a => a.transcript)); };
   rec.onerror = e => { got = true; vmsg(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'اسمح للمتصفح باستخدام المايكروفون ثم أعد المحاولة.' : e.error === 'no-speech' ? 'لم أسمع شيئاً. حاول مرة أخرى.' : 'تعذّر التعرّف على الصوت. تأكد من الإنترنت.'); };
   rec.onend = () => { rec = null; btn()?.classList.remove('on'); if (!got) vmsg(''); };
   try { rec.start(); } catch { rec = null; }
@@ -1366,7 +1386,7 @@ function moveSection(id, d) {
   if (!other) return;
   save(c => { const a = c.sections.findIndex(x => x.id === id), b = c.sections.findIndex(x => x.id === other.id); if (a >= 0 && b >= 0) [c.sections[a], c.sections[b]] = [c.sections[b], c.sections[a]]; }, 'تم تغيير الترتيب');
 }
-const adminFiltered = () => { const q = ui.aq.trim().toLowerCase(); return catalog.products.filter(p => (!ui.atier || p.s === ui.atier) && (!ui.noIng || !p.ing) && (p.n + ' ' + (p.insp || '')).toLowerCase().includes(q)); };
+const adminFiltered = () => { const q = ui.aq.trim().toLowerCase(); return catalog.products.filter(p => (!ui.atier || p.s === ui.atier) && (!ui.noIng || !p.ing) && pmatch(p, q)); };
 const KEEP = 'صورة من الهاتف ✔';
 // يصغّر الصورة المختارة ويحفظها ضمن بيانات المتجر (مناسبة لعدد محدود من العطور)
 async function shrink(file, max = 320, q = 0.72) {
