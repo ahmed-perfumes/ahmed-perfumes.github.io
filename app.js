@@ -17,7 +17,7 @@ const view = document.getElementById('view');
 let installPrompt = null, installHelp = false;
 const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
-window.addEventListener('appinstalled', () => { installPrompt = null; installHelp = false; toast('تم تثبيت التطبيق على هاتفك'); });
+window.addEventListener('appinstalled', () => { installPrompt = null; installHelp = false; toast('تم تثبيت التطبيق على هاتفك'); setTimeout(() => countInstall(true), 1500); });
 const shareIcon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M6 11H5v10h14V11h-1"/></svg>';
 function installBox() {
   if (installed()) return '';
@@ -38,7 +38,10 @@ const store = {
 let catalog = null, user = null, fb = null;
 let cart = store.get('cart') || {};
 let favs = store.get('fav') || [];
-const form = { name: '', phone: '', zone: '', gov: '', address: '', ...store.get('me') };
+const form = { name: '', phone: '', zone: '', gov: '', area: '', near: '', ...store.get('me') };
+if (form.address && !form.area) form.area = form.address;
+form.phone = String(form.phone || '').replace(/^0+/, '');
+const normPhone = raw => String(raw || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '').replace(/^964/, '').replace(/^0+/, '');
 const ui = { adI: 0, favOnly: false, code: null, codeMsg: '', q: '', tier: '', limit: 18, error: '', done: null, aq: '', atier: '', alimit: 30, confirm: '', sending: false, oq: '', olimit: 30, edit: null };
 const STATUS = { new: 'جديد', shipped: 'قيد التوصيل', delivered: 'تم التسليم', returned: 'مُرجَع', cancelled: 'ملغى' };
 let orders = null, ordersError = false, stopOrders = null, month = null, stopMonth = null;
@@ -72,7 +75,7 @@ async function start() {
     const instance = app.initializeApp({ ...config, messagingSenderId: config.messagingSenderId || String(config.appId).split(':')[1] });
     const db = fs.getFirestore(instance);
     fb = { app: instance, fs, au, db, auth: au.getAuth(instance), ref: fs.doc(db, 'shop', 'catalog') };
-    au.onAuthStateChanged(fb.auth, u => { user = u; codes = null; ideas = null; blocked = null; watchChats(); watchOrders(); watchMonth(); if (catalog && location.hash === '#admin') render(); });
+    au.onAuthStateChanged(fb.auth, u => { user = u; codes = null; ideas = null; blocked = null; instN = null; watchChats(); watchOrders(); watchMonth(); if (catalog && location.hash === '#admin') render(); });
     fs.onSnapshot(fb.ref, snap => {
       // قبل أول حفظ من الإدارة تُعرض القائمة الأصلية
       catalog = snap.exists() ? snap.data() : clone(seed);
@@ -185,16 +188,18 @@ const card = p => {
 };
 function shopList() {
   const q = ui.q.trim().toLowerCase();
-  const all = ordered(catalog.products).filter(p => (!ui.tier || p.s === ui.tier) && (!ui.favOnly || favs.includes(p.id)) && (p.n + ' ' + (p.insp || '')).toLowerCase().includes(q) && section(p.s));
+  const all = ordered(catalog.products).filter(p => (!ui.tier || (ui.tier === '__new' ? p.nw : ui.tier === '__hot' ? p.hot : p.s === ui.tier)) && (!ui.favOnly || favs.includes(p.id)) && (p.n + ' ' + (p.insp || '')).toLowerCase().includes(q) && section(p.s));
   const hot = !ui.tier && !q && !ui.favOnly ? catalog.products.filter(p => p.hot && !p.out && section(p.s)) : [];
-  return `${hot.length ? `<h2>⭐ الأكثر طلباً</h2><div class="grid">${hot.map(card).join('')}</div><h2>كل العطور</h2>` : ''}
+  const nw = !ui.tier && !q && !ui.favOnly ? catalog.products.filter(p => p.nw && !p.out && section(p.s)) : [];
+  return `${nw.length ? `<h2>🆕 عطور الأسبوع الجديدة</h2><div class="grid">${nw.map(card).join('')}</div>` : ''}${hot.length ? `<h2>⭐ الأكثر طلباً</h2><div class="grid">${hot.map(card).join('')}</div>` : ''}${nw.length || hot.length ? '<h2>كل العطور</h2>' : ''}
     <div class="grid">${all.slice(0, ui.limit).map(card).join('')}</div>
     ${all.length ? '' : `<p class="muted center">${ui.favOnly ? 'لم تضف عطوراً للمفضلة بعد. اضغط 🤍 على أي عطر.' : 'لا يوجد عطر يطابق البحث.'}</p>`}
     ${all.length > ui.limit ? `<button class="more" data-act="more"><span class="more-ic" aria-hidden="true">✨</span><span>عرض المزيد من العطور</span><span class="more-n">${all.length - ui.limit}</span><span class="more-ar" aria-hidden="true">⌄</span></button>` : ''}`;
 }
 function shopPage() {
   const st = catalog.settings;
-  const chips = [{ id: '', name: 'الكل' }, ...catalog.sections].map(s =>
+  const has = k => catalog.products.some(p => p[k] && section(p.s));
+  const chips = [{ id: '', name: 'الكل' }, ...(has('nw') ? [{ id: '__new', name: '🆕 جديد الأسبوع' }] : []), ...(has('hot') ? [{ id: '__hot', name: '⭐ الأكثر طلباً' }] : []), ...catalog.sections].map(s =>
     `<button class="${ui.tier === s.id ? 'primary' : ''}" data-act="tier" data-id="${esc(s.id)}" aria-pressed="${ui.tier === s.id}">${esc(s.name)}</button>`).join('');
   return `<div class="hero"><img src="bottle.jpg" alt="قنينة عطور أحمد المركزة"></div>
     <div class="center"><h1>عطور مركزة تعبئة</h1><div class="accent">منذ 2003 · صلاح الدين، قضاء بلد</div>
@@ -213,7 +218,8 @@ function shopPage() {
     <button data-act="share">📤 شارك المتجر مع أصدقائك</button>
     <div class="row">${waButtons('واتساب', chat)}</div>
     <div class="chips">${chips}<button class="${ui.favOnly ? 'primary' : ''}" data-act="favOnly" aria-pressed="${ui.favOnly}">❤️ المفضلة${favs.length ? ' (' + favs.length + ')' : ''}</button></div>
-    <input type="search" id="q" aria-label="ابحث باسم العطر" placeholder="ابحث باسم عطرك هنا…" value="${esc(ui.q)}">
+    <div class="qwrap"><input type="search" id="q" aria-label="ابحث باسم العطر" placeholder="ابحث باسم عطرك هنا…" value="${esc(ui.q)}">${SR ? '<button type="button" class="mic" data-act="voice" aria-label="تحدّث للبحث">🎤</button>' : ''}</div>
+    <p class="muted center" id="vmsg" hidden></p>
     <p class="muted center brandnote">ℹ️ جميع العطور مستوحاة من براندات عالمية، وليست البراند نفسه.</p>
     <div id="list">${shopList()}</div>
     ${branchesPanel()}
@@ -311,10 +317,12 @@ function cartPage() {
     <div class="total big"><span>المجموع الكلي</span><span>${money(t.all)}</span></div></section>
     <section class="panel"><h2>معلومات التوصيل</h2>
     <label>الاسم الكامل<input data-field="name" value="${esc(form.name)}" autocomplete="name"></label>
-    <label>رقم الهاتف<input data-field="phone" type="tel" dir="ltr" placeholder="07XXXXXXXXX" value="${esc(form.phone)}" autocomplete="tel"></label>
+    <label>رقم الهاتف<div class="phone" dir="ltr"><span>🇮🇶 +964</span><input data-field="phone" type="tel" inputmode="numeric" placeholder="7XXXXXXXXX" maxlength="14" value="${esc(form.phone)}" autocomplete="tel-national"></div></label>
+    <div class="muted">اكتب رقمك بدون الصفر، مثال: 7701234567</div>
     <div><b>منطقة التوصيل</b><div class="row">${zone('in', `داخل بلد (${money(st.insideFee)})`)}${zone('out', `أطراف بلد والمحافظات (${money(st.outsideFee)})`)}</div></div>
-    ${form.zone === 'out' ? `<label>المحافظة<select data-field="gov">${options([['', 'اختر المحافظة'], ...GOVS.map(g => [g, g])], form.gov)}</select></label>` : ''}
-    <label>العنوان وأقرب نقطة دالة<textarea data-field="address" rows="3">${esc(form.address)}</textarea></label>
+    <label>المحافظة<select data-field="gov">${options([['', 'اختر المحافظة'], ...GOVS.map(g => [g, g])], form.gov)}</select></label>
+    <label>المنطقة والحي والشارع<input data-field="area" maxlength="150" placeholder="مثال: حي الجمهورية، شارع المدرسة" value="${esc(form.area)}"></label>
+    <label>أقرب نقطة دالة<input data-field="near" maxlength="120" placeholder="مثال: قرب جامع الرحمن / مقابل صيدلية…" value="${esc(form.near)}"></label>
     ${locationBox()}
     ${ui.error ? `<div class="error" role="alert">${esc(ui.error)}</div>` : ''}
     ${store.get('me') ? '<button data-act="forget">امسح معلوماتي المحفوظة</button>' : '<p class="muted">نحفظ معلوماتك على هاتفك فقط لتسهيل طلبك القادم.</p>'}
@@ -327,14 +335,14 @@ async function order() {
   if (ui.sending) return;
   if (!isOpen()) return render();
   const t = totals();
-  const phone = form.phone.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\s/g, '');
-  ui.error = !t.sub ? 'السلة فارغة.' : !form.name.trim() ? 'اكتب اسمك.' : !/^07\d{9}$/.test(phone) ? 'رقم الهاتف يجب أن يبدأ بـ 07 ويتكون من 11 رقماً.'
-    : !form.zone ? 'اختر منطقة التوصيل.' : form.zone === 'out' && !form.gov ? 'اختر المحافظة.' : !form.address.trim() ? 'اكتب العنوان.'
+  const digits = normPhone(form.phone), phone = '0' + digits;
+  ui.error = !t.sub ? 'السلة فارغة.' : !form.name.trim() ? 'اكتب اسمك.' : !/^7\d{9}$/.test(digits) ? 'اكتب رقم الهاتف بعد +964 (10 أرقام تبدأ بـ 7، بدون صفر).'
+    : !form.zone ? 'اختر منطقة التوصيل.' : !form.gov ? 'اختر المحافظة.' : !form.area.trim() ? 'اكتب المنطقة والحي والشارع.' : !form.near.trim() ? 'اكتب أقرب نقطة دالة.'
     : form.loc?.trim() && !locUrl() ? 'رابط الموقع ليس من خرائط Google. صححه أو امسحه.' : '';
   if (ui.error) return render();
   store.set('me', { ...form, phone });
   store.set('lastCart', { ...cart });
-  const done = { name: form.name.trim(), phone, place: form.zone === 'in' ? 'داخل بلد' : 'محافظة ' + form.gov, address: form.address.trim().slice(0, 350) + (locUrl() ? '\n📍 ' + locUrl() : ''), lines: lines(), code: ui.code?.code, ...t };
+  const done = { name: form.name.trim(), phone, place: form.zone === 'in' ? 'داخل بلد' : 'محافظة ' + form.gov, address: (form.gov + ' - ' + form.area.trim().slice(0, 150) + '\nأقرب نقطة دالة: ' + form.near.trim().slice(0, 120)) + (locUrl() ? '\n📍 ' + locUrl() : ''), lines: lines(), code: ui.code?.code, ...t };
   if (!DEMO) {
     ui.sending = true; render();
     try { done.n = await recordOrder(done); store.set('lastOrder', done.n); tracking.n = done.n; tracking.result = ''; cart = {}; store.set('cart', cart); ui.code = null; ui.codeMsg = ''; }
@@ -502,7 +510,7 @@ function summary() {
   const top = Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, 10);
   const box = (label, list) => `<div class="total"><span>${label}: ${list.length} طلب</span><b>${money(list.reduce((t, o) => t + sum(o), 0))}</b></div>`;
   return box('اليوم', day) + box('هذا الشهر', sold) +
-    `<div><b>الأكثر طلباً هذا الشهر</b>${top.map(([n, q], i) => `<div>${i + 1}. ${esc(n)} × ${q}</div>`).join('') || '<p class="muted">لا توجد مبيعات بعد.</p>'}</div>`;
+    `<div><b>الأكثر طلباً هذا الشهر</b>${top.map(([n, q], i) => `<div>${i + 1}. ${esc(n)} × ${q}</div>`).join('') || '<p class="muted">لا توجد مبيعات بعد.</p>'}</div><button data-act="autoHot">⭐ اجعل هذه العطور هي قسم «الأكثر طلباً» تلقائياً</button>`;
 }
 function watchMonth() {
   if (stopMonth) stopMonth();
@@ -598,6 +606,36 @@ function adsAdmin() {
     <div class="row"><button class="primary grow" data-act="adSave">حفظ</button><button class="danger grow" data-act="adDel">حذف</button></div></div>`;
   return `<section class="panel"><h2>📢 الإعلانات المتحركة</h2><div class="muted">تتبدّل في أعلى المتجر كل 4 ثوانٍ (حتى 6 إعلانات، ويفضّل ألا تزيد الصور عن 3).</div>
     ${list.map(row).join('') || '<p class="muted">لا توجد إعلانات.</p>'}${list.length < 6 ? '<button class="primary" data-act="adAdd">+ إعلان جديد</button>' : ''}</section>`;
+}
+// ---------- التحكم الصوتي ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+const VCMD = [
+  [/سلة|السلة|سله|طلبي/, '#cart'], [/تتبع|تتبّع|وين طلبي|حالة الطلب/, '#track'], [/خلطة|خلطتي|اصنع/, '#blend'],
+  [/فيديو|فيديوهات|تعليم|مساعدة/, '#help'], [/دردشة|خدمة العملاء|كلمني|محادثة/, '#chat'],
+];
+function vmsg(t) { const m = document.getElementById('vmsg'); if (m) { m.textContent = t; m.hidden = !t; } }
+function voiceDo(text) {
+  const t = text.trim().replace(/[.،؟?!]/g, '');
+  if (!t) return vmsg('لم أسمع شيئاً. حاول مرة أخرى.');
+  if (/^(ال)?(مفضل|مفضلة|المفضلة)/.test(t)) { ui.favOnly = true; ui.q = ''; render(); return vmsg('🎤 «' + t + '» ← المفضلة'); }
+  if (/فرع|فروع|عنوان|موقع/.test(t)) { location.hash = '#'; setTimeout(() => document.getElementById('branches')?.scrollIntoView({ behavior: 'smooth' }), 250); return; }
+  for (const [re, h] of VCMD) if (re.test(t) && t.split(/\s+/).length <= 4) { location.hash = h; return; }
+  ui.q = t.replace(/^(ابحث عن|ابحث|دور على|أريد|اريد|اعطني|أعطني)\s+/, ''); ui.favOnly = false; ui.tier = ''; ui.limit = 18; render();
+  const n = document.querySelectorAll('#list .card').length;
+  vmsg('🎤 «' + ui.q + '» — ' + (n ? 'وجدت ' + n + (n >= 18 ? '+' : '') + ' نتيجة' : 'لا توجد نتائج، جرّب اسماً آخر'));
+}
+function startVoice() {
+  if (!SR) return toast('المتصفح لا يدعم الأوامر الصوتية.', true);
+  if (rec) { try { rec.stop(); } catch {} return; }
+  const btn = () => document.querySelector('.mic');
+  rec = new SR(); rec.lang = 'ar-IQ'; rec.interimResults = false; rec.maxAlternatives = 1;
+  let got = false;
+  rec.onstart = () => { btn()?.classList.add('on'); vmsg('🎤 أنا أستمع… قل اسم العطر'); };
+  rec.onresult = e => { got = true; voiceDo(e.results[0][0].transcript); };
+  rec.onerror = e => { got = true; vmsg(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'اسمح للمتصفح باستخدام المايكروفون ثم أعد المحاولة.' : e.error === 'no-speech' ? 'لم أسمع شيئاً. حاول مرة أخرى.' : 'تعذّر التعرّف على الصوت. تأكد من الإنترنت.'); };
+  rec.onend = () => { rec = null; btn()?.classList.remove('on'); if (!got) vmsg(''); };
+  try { rec.start(); } catch { rec = null; }
 }
 function helpPage() {
   const v = (t, src) => `<div class="panel"><h2>${t}</h2><video controls playsinline preload="metadata" src="${src}#t=0.4" style="width:100%;max-height:70vh;border-radius:12px;background:#000"></video></div>`;
@@ -760,6 +798,21 @@ function blockedList() {
   if (!blocked) return '<p class="muted">جارٍ التحميل…</p>';
   return blocked.map(b => `<div class="row line" data-row data-id="${esc(b.id)}"><div class="grow"><b dir="ltr">${esc(b.id)}</b> <span class="muted">${esc(b.name || '')}</span></div><button data-act="unblock">إلغاء الحظر</button></div>`).join('') || '<p class="muted">لا يوجد أرقام محظورة.</p>';
 }
+async function countInstall(force) {
+  try {
+    if (DEMO || !fb || store.get('instSent') || (!force && !installed())) return;
+    await fb.fs.setDoc(fb.fs.doc(fb.db, 'installs', cid()), { at: fb.fs.serverTimestamp() });
+    store.set('instSent', 1);
+  } catch (e) { console.error(e); }
+}
+let instN = null;
+async function loadInstalls() {
+  if (DEMO || !user) return;
+  instN = '…';
+  try { instN = (await fb.fs.getDocs(fb.fs.collection(fb.db, 'installs'))).docs.length; }
+  catch (e) { console.error(e); instN = 'تعذر التحميل (انشر القواعد الجديدة)'; }
+  const el = document.getElementById('instn'); if (el) el.textContent = instN;
+}
 let ideas = null;
 async function loadIdeas() {
   if (DEMO || !user) return;
@@ -846,8 +899,9 @@ function adminList() {
     <button class="primary" data-act="saveProduct">حفظ</button>
     <button data-act="stock">${p.out ? 'غير متوفر' : 'متوفر'}</button>
     <button data-act="hot" aria-pressed="${!!p.hot}">${p.hot ? '⭐ أكثر طلباً' : '☆ عادي'}</button>
+    <button data-act="nw" aria-pressed="${!!p.nw}">${p.nw ? '🆕 جديد الأسبوع' : '▫️ ليس جديداً'}</button>
     <button class="danger" data-act="delProduct">${ui.confirm === p.id ? 'اضغط للتأكيد' : 'حذف'}</button></div>`).join('');
-  return `<p class="muted">${all.length} عطر</p>${rows}${all.length > ui.alimit ? '<button data-act="amore">عرض المزيد</button>' : ''}`;
+  return `<p class="muted">${all.length} عطر</p><button data-act="clearNew">${ui.confirm === 'cn' ? 'اضغط للتأكيد: إلغاء «جديد الأسبوع» عن الجميع' : '🧹 بدء أسبوع جديد (مسح علامة «جديد»)'}</button>${rows}${all.length > ui.alimit ? '<button data-act="amore">عرض المزيد</button>' : ''}`;
 }
 function adminPage() {
   if (!DEMO && !user) {
@@ -910,6 +964,7 @@ function adminPage() {
       <label>واتساب الفرع الأول (أحمد)<input name="whatsapp2" dir="ltr" pattern="964[0-9]{10}" value="${esc(second())}"></label>
       <button class="primary">حفظ</button></form>
     <section class="panel"><h2>🚫 الأرقام المحظورة</h2><div class="muted">الرقم المحظور لا يستطيع إرسال طلبات. تحظره من بطاقة طلبه.</div><div id="blocked">${blockedList()}</div></section>
+    <section class="panel"><h2>📲 من ثبّتوا التطبيق</h2><div class="total"><span>عدد الهواتف</span><b id="instn">${esc(instN ?? '…')}</b></div><div class="muted">يُحسب كل هاتف مرة واحدة عندما يفتح التطبيق المثبّت. الأعداد قبل هذا التحديث لا تُحتسب إلا بعد فتح الزبون للتطبيق.</div></section>
     <section class="panel"><h2>💡 أفكار الزبائن</h2><div id="ideas">${ideasList()}</div></section>
     <section class="panel"><h2>الزبائن</h2><div id="custs">${custList()}</div></section>
     ${backupPanel()}`;
@@ -920,6 +975,7 @@ function render() {
   if (!catalog) return;
   if (location.hash === '#admin' && user && !codes) loadCodes();
   if (location.hash === '#admin' && user && !ideas) loadIdeas();
+  if (location.hash === '#admin' && user && instN === null) loadInstalls();
   if (location.hash === '#admin' && user && !blocked) loadBlocked();
   wasOpen = isOpen();
   view.innerHTML = location.hash === '#admin' ? adminPage() : location.hash === '#cart' ? cartPage() : location.hash === '#blend' ? blendPage() : location.hash === '#track' ? trackPage() : location.hash === '#chat' ? chatPage() : location.hash === '#help' ? helpPage() : shopPage();
@@ -965,6 +1021,7 @@ const actions = {
       if (pic) a.img = pic;
     }, 'تم حفظ الإعلان');
   },
+  voice: startVoice,
   goBranches: () => document.getElementById('branches')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
   pushYes: () => enablePush(),
   pushLater: () => { store.set('pushAsked', 1); render(); },
@@ -995,7 +1052,7 @@ const actions = {
   more: () => { ui.limit += 18; render(); },
   amore: () => { ui.alimit += 30; render(); },
   tier: id => { ui.tier = id; ui.limit = 18; render(); },
-  zone: id => { form.zone = id; ui.error = ''; render(); },
+  zone: id => { form.zone = id; if (id === 'in' && !form.gov) form.gov = 'صلاح الدين'; ui.error = ''; render(); },
   order,
   backup: () => exportData('json'),
   custs: () => loadCusts(),
@@ -1039,7 +1096,7 @@ const actions = {
   },
   codeOn: (_, row) => { const c = codes.find(x => x.code === row.dataset.code); codeWrite(c.code, () => fb.fs.setDoc(fb.fs.doc(fb.db, 'codes', c.code), { pct: c.pct, on: !c.on }), c.on ? 'تم إيقاف الكود' : 'تم تفعيل الكود'); },
   codeDel: (_, row) => { const c = row.dataset.code; codeWrite(c, () => fb.fs.deleteDoc(fb.fs.doc(fb.db, 'codes', c)), 'تم حذف الكود'); },
-  forget: () => { try { localStorage.removeItem('me'); } catch {} Object.assign(form, { name: '', phone: '', zone: '', gov: '', address: '', loc: '' }); render(); },
+  forget: () => { try { localStorage.removeItem('me'); } catch {} Object.assign(form, { name: '', phone: '', zone: '', gov: '', area: '', near: '', address: '', loc: '' }); render(); },
   track,
   bsize: z => { blend.size = Number(z); render(); },
   bsec: id => { blend.sec = id; blend.limit = 15; render(); },
@@ -1164,6 +1221,21 @@ const actions = {
     f.srcdoc = html;
     f.onload = () => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); };
   },
+  nw: (_, row) => {
+    const id = row.dataset.row;
+    save(c => { const p = c.products.find(x => x.id === id); if (p) p.nw = !p.nw; }, 'تم تغيير الحالة');
+  },
+  clearNew: () => {
+    if (ui.confirm !== 'cn') { ui.confirm = 'cn'; return render(); }
+    save(c => { c.products.forEach(p => { delete p.nw; }); }, 'تم مسح علامة «جديد الأسبوع»');
+  },
+  autoHot: () => {
+    const count = {};
+    (month || []).filter(o => o.status !== 'cancelled' && o.status !== 'returned').forEach(o => o.items.forEach(i => { if (!String(i.id).startsWith('b:')) count[i.id] = (count[i.id] || 0) + i.qty; }));
+    const top = Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, 10).map(x => x[0]);
+    if (!top.length) return toast('لا توجد مبيعات هذا الشهر بعد.', true);
+    save(c => { c.products.forEach(p => { if (top.includes(p.id)) p.hot = true; else delete p.hot; }); }, 'تم تحديث قسم الأكثر طلباً (أعلى ' + top.length + ' مبيعاً)');
+  },
   hot: (_, row) => {
     const id = row.dataset.row;
     save(c => { const p = c.products.find(x => x.id === id); if (p) p.hot = !p.hot; }, 'تم تغيير الحالة');
@@ -1273,3 +1345,4 @@ window.addEventListener('hashchange', () => { ui.error = ''; ui.confirm = ''; if
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 start();
+setTimeout(() => countInstall(), 5000);
