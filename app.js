@@ -1082,6 +1082,7 @@ async function allOrders() {
 const cell = v => '"' + String(v).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""') + '"';
 async function exportData(kind) {
   try {
+    if (kind === 'json') { download('backup-perfumes-' + stamp() + '.json', 'application/json', JSON.stringify({ catalog })); toast('تم تنزيل نسخة العطور (بدون بيانات الزبائن)'); return; }
     const list = await allOrders();
     if (kind === 'csv') {
       const rows = [['رقم الطلب', 'التاريخ', 'الاسم', 'الهاتف', 'المنطقة', 'العنوان', 'العطور', 'التوصيل', 'المجموع', 'الحالة'],
@@ -1133,8 +1134,10 @@ function custList() {
     <a class="btn green" target="_blank" rel="noopener" href="https://wa.me/${esc(c.k)}?text=${encodeURIComponent('مرحباً ' + c.name + '، معك عطور أحمد المركزة. شكراً لثقتك بنا، ولك علينا خصم خاص في طلبك القادم!')}">واتساب</a></div>`).join('') || '<p class="muted">لا يوجد زبائن بعد.</p>';
 }
 const backupPanel = () => `<section class="panel"><h2>النسخ الاحتياطي</h2>
-  <button class="primary" data-act="backup">تنزيل نسخة احتياطية</button>
+  <button class="primary" data-act="backup">تنزيل نسخة العطور والإعدادات (آمنة)</button>
+  <div class="muted">🔒 هذه النسخة لا تحتوي أي هاتف أو عنوان أو اسم زبون، ويمكنك رفعها أو حفظها بأمان.</div>
   <button data-act="csv">تنزيل الطلبات (ملف إكسل)</button>
+  <div class="muted">⚠️ ملف الطلبات فيه هواتف الزبائن وعناوينهم. احفظه لنفسك فقط ولا ترفعه إلى GitHub أو أي موقع.</div>
   <label>استرجاع العطور من نسخة<input type="file" id="restore" accept=".json,application/json"></label>
   ${restoring ? `<div class="note">النسخة فيها ${restoring.products.length} عطر و${restoring.sections.length} قسم. ستحل محل العطور والأقسام الحالية، والطلبات لا تتغير.</div>
     <div class="row"><button class="danger" data-act="restore">نعم، استرجع</button><button data-act="noRestore">تراجع</button></div>` : ''}</section>`;
