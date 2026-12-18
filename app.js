@@ -321,7 +321,7 @@ function cartPage() {
     <div class="muted">اكتب رقمك بدون الصفر، مثال: 7701234567</div>
     <div><b>منطقة التوصيل</b><div class="row">${zone('in', `داخل بلد (${money(st.insideFee)})`)}${zone('out', `أطراف بلد والمحافظات (${money(st.outsideFee)})`)}</div></div>
     <label>المحافظة<select data-field="gov">${options([['', 'اختر المحافظة'], ...GOVS.map(g => [g, g])], form.gov)}</select></label>
-    <label>المنطقة والحي والشارع<input data-field="area" maxlength="150" placeholder="مثال: حي الجمهورية، شارع المدرسة" value="${esc(form.area)}"></label>
+    <label>المنطقة والحي<input data-field="area" maxlength="150" placeholder="مثال: حي الجمهورية" value="${esc(form.area)}"></label>
     <label>أقرب نقطة دالة<input data-field="near" maxlength="120" placeholder="مثال: قرب جامع الرحمن / مقابل صيدلية…" value="${esc(form.near)}"></label>
     ${locationBox()}
     ${ui.error ? `<div class="error" role="alert">${esc(ui.error)}</div>` : ''}
@@ -337,7 +337,7 @@ async function order() {
   const t = totals();
   const digits = normPhone(form.phone), phone = '0' + digits;
   ui.error = !t.sub ? 'السلة فارغة.' : !form.name.trim() ? 'اكتب اسمك.' : !/^7\d{9}$/.test(digits) ? 'اكتب رقم الهاتف بعد +964 (10 أرقام تبدأ بـ 7، بدون صفر).'
-    : !form.zone ? 'اختر منطقة التوصيل.' : !form.gov ? 'اختر المحافظة.' : !form.area.trim() ? 'اكتب المنطقة والحي والشارع.' : !form.near.trim() ? 'اكتب أقرب نقطة دالة.'
+    : !form.zone ? 'اختر منطقة التوصيل.' : !form.gov ? 'اختر المحافظة.' : !form.area.trim() ? 'اكتب المنطقة والحي.' : !form.near.trim() ? 'اكتب أقرب نقطة دالة.'
     : form.loc?.trim() && !locUrl() ? 'رابط الموقع ليس من خرائط Google. صححه أو امسحه.' : '';
   if (ui.error) return render();
   store.set('me', { ...form, phone });
