@@ -616,78 +616,132 @@ function applyTheme() {
   if (!el) { el = document.createElement('style'); el.id = 'thm'; document.head.appendChild(el); }
   el.textContent = (ok(t.bg) ? `body{background:${t.bg}!important}` : '') + (ok(t.card) ? `.card,.panel{background:${t.card}!important}` : '');
 }
-const nz = t => String(t || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[.,،؟?!:؛]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+const nz = t => String(t || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/(\d)[,،](?=\d)/g, '$1').replace(/[.,،؟?!:؛]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
 const AI_COLORS = [['ازرق فاتح', '#CFE8FF'], ['ازرق', '#BBDEFB'], ['سماوي', '#D0F4F8'], ['اخضر فاتح', '#DDF3E4'], ['اخضر', '#C8E6C9'], ['وردي', '#FCE4EC'], ['بنفسجي فاتح', '#EADCF4'], ['بنفسجي', '#D9C3EE'],
   ['اصفر فاتح', '#FFF6C9'], ['اصفر', '#FFF0A8'], ['ذهبي', '#F6E3B0'], ['برتقالي', '#FFE5CC'], ['احمر فاتح', '#FADBD8'], ['احمر', '#F5B7B1'], ['بيج', '#F3EBDD'], ['كريمي', '#FFF8E7'], ['رمادي', '#ECEFF1'], ['ابيض', '#FFFFFF']]
   .sort((a, b) => b[0].length - a[0].length);
-const aiLog = [];
+const aiLog = Array.isArray(store.get('ailog')) ? store.get('ailog').slice(-50) : [];
+const aiSave = () => store.set('ailog', aiLog.slice(-50));
 const aiNum = t => { let m = t.match(/(\d+)\s*(?:الف|الاف)/); if (m) return Number(m[1]) * 1000; if (/الفين/.test(t)) return 2000; if (/(^| )الف( |$)/.test(t)) return 1000; m = t.match(/\d[\d,]*/); return m ? Number(m[0].replace(/,/g, '')) : null; };
-const AI_HELP = 'أمثلة: «غيّر لون الخلفية إلى أخضر فاتح» · «لون البطاقات وردي» · «ارجع الألوان الأصلية» · «أغلق المتجر» / «افتح المتجر» · «أجور التوصيل داخل بلد 3000» · «أجور التوصيل للمحافظات 5000» · «توصيل مجاني من 50000» · «انشر إعلان: خصم 10%» · «احذف الإعلان» · «فعّل الإعلان 2» · «أوقف الإعلان 1» · «عطر X جديد الأسبوع» · «عطر X غير متوفر» · «عطر X من الأكثر طلباً» · «ابدأ أسبوعاً جديداً» · «حدّث الأكثر طلباً».';
+const AI_HELP = 'يفهم صيغاً كثيرة وباللهجة العراقية أيضاً، ومنها أسئلة: «كم طلب جديد؟» · «كم مبيعات اليوم؟» · «شكد عطر غير متوفر؟» · «كم ثبّت التطبيق؟» · «ما أكثر عطر مبيعاً؟» · «شنو حالة المتجر؟» · «شكد التوصيل؟». وأوامر: ' + 'أمثلة: «غيّر لون الخلفية إلى أخضر فاتح» · «لون البطاقات وردي» · «ارجع الألوان الأصلية» · «أغلق المتجر» / «افتح المتجر» · «أجور التوصيل داخل بلد 3000» · «أجور التوصيل للمحافظات 5000» · «توصيل مجاني من 50000» · «انشر إعلان: خصم 10%» · «احذف الإعلان» · «فعّل الإعلان 2» · «أوقف الإعلان 1» · «عطر X جديد الأسبوع» · «عطر X غير متوفر» · «عطر X من الأكثر طلباً» · «ابدأ أسبوعاً جديداً» · «حدّث الأكثر طلباً».';
+const AI_SYN = [
+  ['زرقاء|زرقا', 'ازرق'], ['خضراء|خضرا', 'اخضر'], ['حمراء|حمرا', 'احمر'], ['صفراء|صفرا', 'اصفر'], ['بيضاء|بيضا', 'ابيض'],
+  ['الفاتحه|فاتحه|الفاتح', 'فاتح'], ['سمائي|سمايي|لبني', 'ازرق فاتح'], ['زهري|روز', 'وردي'], ['تركوازي|تركواز|فيروزي', 'سماوي'],
+  ['رصاصي|فضي', 'رمادي'], ['ليلكي|لافندر|موف', 'بنفسجي فاتح'], ['كريم', 'كريمي'], ['بيجي', 'بيج'], ['ثلجي|ناصع', 'ابيض'], ['ليموني', 'اصفر فاتح'],
+  ['لو سمحت|من فضلك|رجاء|ممكن|تكدر|تقدر|يا مساعد|مساعد|الان|هسه|هسا|حالا|فورا|بسرعه|ابي|اريد|ابغي|حبيبي|عزيزي|شكرا', ''],
+].map(([src, to]) => [new RegExp('(^| )(?:' + src + ')(?= |$)', 'g'), '$1' + to]);
+const STORE_W = /(متجر|محل|دكان|موقع|تطبيق|مكتبه)/;
+function aiPre(raw) { let t = nz(raw); for (const [re, to] of AI_SYN) t = t.replace(re, to); return t.replace(/\s+/g, ' ').trim(); }
+function aiTop() {
+  const count = {};
+  (month || []).filter(o => o.status !== 'cancelled' && o.status !== 'returned').forEach(o => o.items.forEach(i => { const k = String(i.id).startsWith('b:') ? 'خلطة خاصة' : i.name; count[k] = (count[k] || 0) + i.qty; }));
+  return Object.entries(count).sort((a, b) => b[1] - a[1]);
+}
 function aiParse(raw) {
-  const t = nz(raw), has = re => re.test(t), n = aiNum(t);
+  const t = aiPre(raw), has = re => re.test(t), n = aiNum(t), P = catalog.products, st = catalog.settings;
   if (!t) return { msg: 'لم أسمع أمراً.' };
-  if (has(/مساعده|اوامر|ماذا تستطيع|ايش تسوي/)) return { msg: AI_HELP };
-  if (has(/(رجع|استرجع|ارجع|اعاده|الغ).*(الوان|لون|خلفيه|مظهر|ثيم)|الوان اصليه|الوان افتراضيه/)) return { msg: 'تمت إعادة الألوان الأصلية', change: c => { const { theme, ...rest } = c.settings; c.settings = rest; } };
-  if (has(/لون|خلفيه|بطاقات|كروت|مظهر/) && !has(/اعلان|توصيل/)) {
-    if (has(/اسود|غامق|داكن|كحلي|ليلي/)) return { msg: 'الألوان الغامقة تُخفي النص في التطبيق. اختر لوناً فاتحاً مثل أزرق فاتح أو أخضر فاتح أو وردي.' };
+  if (has(/^(مرحبا|اهلا|هلا|السلام عليكم|سلام|صباح الخير|مساء الخير|هلو|شلونك|شخبارك)/)) return { msg: 'أهلاً بك! أنا مساعد الإدارة. اكتب «مساعدة» لأرى ما أستطيع فعله.' };
+  if (has(/^(مشكور|يسلمو|تسلم|ممتاز|حلو|زين|اوكي|ok)$/)) return { msg: 'عفواً، في خدمتك 🌹' };
+  if (has(/مساعده|اوامر|ماذا تستطيع|ايش تسوي|شنو تسوي|شنو تكدر|كيف استخدمك|ساعدني|تعليمات/)) return { msg: AI_HELP };
+  // ---------- أسئلة (قراءة فقط) ----------
+  if (has(/^(كم|شكد|عدد|ما|ماهو|ماهي|شنو|ايش|وين|هل|اعرض|اظهر|اخبرني|قلي|جيب)/) || has(/كم |شكد |عدد /)) {
+    if (has(/ثبت|نزل|حمل|تثبيت/) && has(/تطبيق|هاتف|شخص|زبون|عميل|احد|ناس|مره/)) return { msg: instN == null || instN === '…' ? 'جارٍ تحميل العدد، أعد السؤال بعد لحظة.' : 'عدد الهواتف التي ثبّتت التطبيق: ' + instN };
+    if (has(/اكثر|اعلي|افضل/) && has(/مبيع|طلب|عطر|يباع/) && !has(/غير|ضع|اجعل/)) { const top = aiTop().slice(0, 5); return { msg: top.length ? 'الأكثر طلباً هذا الشهر: ' + top.map(([a, b], i) => (i + 1) + '. ' + a + ' × ' + b).join(' · ') : 'لا توجد مبيعات هذا الشهر بعد.' }; }
+    if (has(/مبيعات|ايراد|دخل|ارباح|ربح|حصيله/)) {
+      if (!month) return { msg: 'بيانات المبيعات لم تُحمّل بعد، أعد السؤال بعد لحظة.' };
+      const sold = month.filter(o => o.status !== 'cancelled' && o.status !== 'returned'), today = new Date().toDateString();
+      const list = has(/اليوم|يومنا/) ? sold.filter(o => o.at?.toDate?.().toDateString() === today) : sold;
+      return { msg: (has(/اليوم|يومنا/) ? 'مبيعات اليوم: ' : 'مبيعات هذا الشهر: ') + money(list.reduce((a, o) => a + sum(o), 0)) + ' من ' + list.length + ' طلب' };
+    }
+    if (has(/طلب|طلبيه|طلبات|اوردر/)) {
+      if (!orders) return { msg: 'الطلبات لم تُحمّل بعد، أعد السؤال بعد لحظة.' };
+      if (has(/جديد|ينتظر|معلق|لم تُشحن|غير مشحون/)) return { msg: 'عدد الطلبات الجديدة: ' + orders.filter(o => o.status === 'new').length };
+      if (has(/اليوم|يومنا/)) { const today = new Date().toDateString(); return { msg: 'طلبات اليوم: ' + (month || orders).filter(o => o.at?.toDate?.().toDateString() === today).length }; }
+      if (has(/شهر/)) return { msg: 'طلبات هذا الشهر: ' + (month || []).length };
+      return { msg: 'آخر ما حُمّل من الطلبات: ' + orders.length + ' طلب، منها ' + orders.filter(o => o.status === 'new').length + ' جديد.' };
+    }
+    if (has(/عطر|عطور|منتج|منتجات|صنف/)) {
+      if (has(/غير متوفر|ناقص|خلص|نفذ|نفد|ماكو/)) return { msg: 'العطور غير المتوفرة: ' + P.filter(p => p.out).length };
+      if (has(/جديد/)) return { msg: 'عطور الأسبوع الجديدة: ' + P.filter(p => p.nw).length };
+      if (has(/اكثر طلبا|رائج/)) return { msg: 'عدد العطور في قسم الأكثر طلباً: ' + P.filter(p => p.hot).length };
+      return { msg: 'عدد العطور في المتجر: ' + P.length + '، منها ' + P.filter(p => p.out).length + ' غير متوفر.' };
+    }
+    if (has(/قسم|اقسام|فئه|فئات/)) return { msg: 'الأقسام: ' + catalog.sections.map(s => s.name).join('، ') };
+    if (has(/توصيل|اجور|اجره|كلفه|تكلفه|سعر/)) return { msg: 'التوصيل داخل بلد ' + money(st.insideFee) + '، وللمحافظات ' + money(st.outsideFee) + (Number(st.freeFrom) > 0 ? '، ومجاني فوق ' + money(st.freeFrom) : '، والتوصيل المجاني غير مفعّل') };
+    if (has(STORE_W) || has(/حاله|مفتوح|مغلق|دوام/)) return { msg: 'حالة المتجر الآن: ' + (isOpen() ? 'مفتوح' : 'مغلق') + ' (الوضع: ' + ({ open: 'مفتوح دائماً', closed: 'مغلق', auto: 'حسب الدوام' }[st.store] || 'حسب الدوام') + ')' };
+    if (has(/اعلان|اعلانات/)) { const l = st.ads || []; return { msg: 'الإعلانات المتحركة: ' + l.length + (l.length ? ' (' + l.map((a, i) => (i + 1) + '. ' + a.t + (a.on ? ' ✔' : ' ✖')).join(' · ') + ')' : '') + (st.notice ? ' · الإعلان الثابت: ' + st.notice : '') }; }
+  }
+  // ---------- الألوان ----------
+  if (has(/(رجع|استرجع|ارجع|اعاده|اعد|الغ|امسح).*(الوان|لون|خلفيه|مظهر|ثيم|تصميم|شكل)|(لون|خلفيه|مظهر).*(اصلي|الاصلي|القديم|افتراضي|الافتراضي)|الوان اصليه|الوان افتراضيه|اللون الاصلي|اللون الافتراضي/)) return { msg: 'تمت إعادة الألوان الأصلية', change: c => { const { theme, ...rest } = c.settings; c.settings = rest; } };
+  if (has(/لون|خلفيه|بطاقات|كروت|مظهر|ثيم|تصميم|شكل|صبغ|غير|بدل|حول/) && !has(/اعلان|توصيل|عطر|متجر/) || (has(/لون|خلفيه/) && AI_COLORS.some(([k]) => t.includes(k)))) {
+    if (has(/اسود|غامق|داكن|كحلي|ليلي|ظلام/)) return { msg: 'الألوان الغامقة تُخفي النص في التطبيق. اختر لوناً فاتحاً مثل أزرق فاتح أو أخضر فاتح أو وردي.' };
     const col = AI_COLORS.find(([k]) => t.includes(k));
     if (!col) return { msg: 'لم أعرف اللون. الألوان المتاحة: ' + [...AI_COLORS].reverse().map(x => x[0]).join('، ') + '.' };
-    const key = has(/بطاقات|كروت|مربعات/) ? 'card' : 'bg';
+    const key = has(/بطاقات|كروت|مربعات|العطور|بطاقه/) ? 'card' : 'bg';
     return { msg: (key === 'bg' ? 'تم تغيير لون الخلفية إلى ' : 'تم تغيير لون البطاقات إلى ') + col[0], change: c => { c.settings = { ...c.settings, theme: { ...(c.settings.theme || {}), [key]: col[1] } }; } };
   }
-  if (has(/متجر/) && has(/افتح|فتح|شغل/)) return { msg: 'المتجر مفتوح', change: c => { c.settings = { ...c.settings, store: 'open' }; } };
-  if (has(/متجر/) && has(/اغلق|سكر|قفل|اقفل/)) return { msg: 'المتجر مغلق', change: c => { c.settings = { ...c.settings, store: 'closed' }; } };
-  if (has(/متجر|دوام/) && has(/تلقائي|حسب الدوام|اوقات الدوام/)) return { msg: 'المتجر يعمل حسب أوقات الدوام', change: c => { c.settings = { ...c.settings, store: 'auto' }; } };
-  if (has(/توصيل مجاني|مجاني/) && has(/توصيل/)) {
-    if (has(/الغ|ايقاف|اوقف|بدون|عطل/)) return { msg: 'تم إيقاف التوصيل المجاني', change: c => { c.settings = { ...c.settings, freeFrom: 0 }; } };
+  // ---------- المتجر ----------
+  if (has(STORE_W) && has(/تلقائي|حسب الدوام|اوقات الدوام|حسب الوقت|اتوماتيك/)) return { msg: 'المتجر يعمل حسب أوقات الدوام', change: c => { c.settings = { ...c.settings, store: 'auto' }; } };
+  if (has(STORE_W) && has(/افتح|فتح|شغل|اشتغل|استقبل|ابدا|ابدء|نفتح|مفتوح/) && !has(/اغلق|سكر|قفل|اقفل|وقف|اوقف|سد/)) return { msg: 'المتجر مفتوح', change: c => { c.settings = { ...c.settings, store: 'open' }; } };
+  if (has(STORE_W) && has(/اغلق|سكر|قفل|اقفل|وقف|اوقف|سد|نغلق|مغلق|مسكر|استراحه|اجازه|عطله/)) return { msg: 'المتجر مغلق', change: c => { c.settings = { ...c.settings, store: 'closed' }; } };
+  // ---------- التوصيل ----------
+  if (has(/توصيل|اجور|اجره|ايصال|دليفري|delivery/) && has(/مجاني|مجانا|ببلاش|فري|free/)) {
+    if (has(/الغ|ايقاف|اوقف|بدون|عطل|الغاء|شيل|امسح|لا /)) return { msg: 'تم إيقاف التوصيل المجاني', change: c => { c.settings = { ...c.settings, freeFrom: 0 }; } };
     if (n != null) return { msg: 'التوصيل مجاني للطلبات فوق ' + money(n), change: c => { c.settings = { ...c.settings, freeFrom: n }; } };
     return { msg: 'كم المبلغ؟ مثال: توصيل مجاني من 50000' };
   }
-  if (has(/توصيل|اجور|اجره/) && n != null && !has(/اعلان/)) {
-    if (has(/خارج|محافظات|محافظه|اطراف/)) return { msg: 'أجور التوصيل للمحافظات والأطراف: ' + money(n), change: c => { c.settings = { ...c.settings, outsideFee: n }; } };
-    if (has(/داخل|بلد/)) return { msg: 'أجور التوصيل داخل بلد: ' + money(n), change: c => { c.settings = { ...c.settings, insideFee: n }; } };
+  if (has(/توصيل|اجور|اجره|ايصال|دليفري|delivery/) && n != null && !has(/اعلان/)) {
+    if (has(/خارج|محافظات|محافظه|اطراف|بعيد|خارجي|باقي المناطق/)) return { msg: 'أجور التوصيل للمحافظات والأطراف: ' + money(n), change: c => { c.settings = { ...c.settings, outsideFee: n }; } };
+    if (has(/داخل|بلد|داخلي|المدينه|قريب/)) return { msg: 'أجور التوصيل داخل بلد: ' + money(n), change: c => { c.settings = { ...c.settings, insideFee: n }; } };
     return { msg: 'داخل بلد أم المحافظات؟ مثال: أجور التوصيل داخل بلد 3000' };
   }
-  const ad = t.match(/(فعل|شغل|اوقف|عطل|اطفي).*اعلان\D*(\d+)|اعلان\D*(\d+).*(فعل|شغل|اوقف|عطل|اطفي)/);
+  // ---------- الإعلانات ----------
+  const ad = t.match(/(فعل|شغل|اوقف|عطل|اطفي|اطفئ|وقف|افتح|اخف|اظهر).*اعلان\D*(\d+)|اعلان\D*(\d+).*(فعل|شغل|اوقف|عطل|اطفي|اطفئ|وقف|اخف|اظهر)/);
   if (ad) {
-    const on = /فعل|شغل/.test(ad[1] || ad[4]), i = Number(ad[2] || ad[3]) - 1, a = (catalog.settings.ads || [])[i];
-    if (!a) return { msg: 'لا يوجد إعلان متحرك برقم ' + (i + 1) + '. عندك ' + (catalog.settings.ads || []).length + ' إعلان.' };
+    const on = /فعل|شغل|افتح|اظهر/.test(ad[1] || ad[4]), i = Number(ad[2] || ad[3]) - 1, a = (st.ads || [])[i];
+    if (!a) return { msg: 'لا يوجد إعلان متحرك برقم ' + (i + 1) + '. عندك ' + (st.ads || []).length + ' إعلان.' };
     return { msg: (on ? 'تم تفعيل' : 'تم إيقاف') + ' الإعلان ' + (i + 1) + ': ' + a.t, change: c => { const x = c.settings.ads[i]; if (x) x.on = on; } };
   }
-  if (has(/(احذف|امسح|اخف|الغ|ازل).*(اعلان|اشعار)/)) return { msg: 'تم إخفاء الإعلان أعلى المتجر', change: c => { c.settings = { ...c.settings, notice: '' }; } };
-  if (has(/(انشر|اكتب|ضع|اعلن|اضف).*(اعلان|اشعار)/)) {
-    const txt = String(raw).replace(/^.*?(إعلان|اعلان|إشعار|اشعار)\s*[:：،-]?\s*/, '').trim().slice(0, 200);
+  if (has(/(احذف|امسح|اخف|الغ|ازل|شيل|اوقف|عطل|نظف).*(اعلان|اشعار|تنويه)/)) return { msg: 'تم إخفاء الإعلان أعلى المتجر', change: c => { c.settings = { ...c.settings, notice: '' }; } };
+  if (has(/(انشر|اكتب|ضع|اعلن|اضف|اظهر|حط|خلي|اجعل).*(اعلان|اشعار|تنويه)/)) {
+    const txt = String(raw).replace(/^.*?(إعلان|اعلان|إشعار|اشعار|تنويه)\s*(?:التالي|جديد|هو)?\s*[:：،-]?\s*/, '').trim().slice(0, 200);
     if (!txt) return { msg: 'اكتب نص الإعلان بعد النقطتين. مثال: انشر إعلان: خصم 10%' };
     return { msg: 'تم نشر الإعلان أعلى المتجر', change: c => { c.settings = { ...c.settings, notice: txt }; } };
   }
-  if (has(/(ابدا|بدايه|ابدء).*اسبوع|(امسح|الغ|ازل).*جديد الاسبوع (للجميع|عن الجميع)?$|مسح جديد الاسبوع/)) return { msg: 'بدأ أسبوع جديد: مُسحت علامة «جديد الأسبوع» عن الجميع', change: c => { c.products.forEach(p => { delete p.nw; }); } };
-  if (has(/(حدث|تحديث|حدّث).*(الاكثر طلبا)/)) { actions.autoHot(); return { msg: 'جارٍ تحديث قسم الأكثر طلباً من مبيعات هذا الشهر…', done: true }; }
-  const neg = has(/(الغ|شيل|ازل|احذف|ليس|مو|لا تجعل)/);
-  const op = has(/غير متوفر|نفذ|نفد|خلص|انتهي/) ? 'out' : has(/(^| )(متوفر|توفر|رجع)/) ? 'in' : has(/جديد/) ? (neg ? 'nwOff' : 'nwOn') : has(/اكثر طلبا/) ? (neg ? 'hotOff' : 'hotOn') : '';
+  // ---------- الأسبوع / الأكثر طلباً ----------
+  if (has(/(ابدا|ابدء|بدايه|ابتدي|افتح).*اسبوع|^(امسح|الغ|ازل|شيل|نظف|صفر|احذف) (كل |جميع )?(علامه )?(ال)?جديد( الاسبوع)?( عن الجميع| للجميع| كلها| كله)?$|مسح جديد الاسبوع|اسبوع جديد/)) return { msg: 'بدأ أسبوع جديد: مُسحت علامة «جديد الأسبوع» عن الجميع', change: c => { c.products.forEach(p => { delete p.nw; }); } };
+  if (has(/(حدث|تحديث|جدد|حدّث|رتب|احسب|اختر).*(اكثر طلبا|اكثر مبيعا|رائج)/)) { actions.autoHot(); return { msg: 'جارٍ تحديث قسم الأكثر طلباً من مبيعات هذا الشهر…' }; }
+  // ---------- العطور ----------
+  const neg = has(/(^| )(الغ|الغاء|شيل|ازل|احذف|امسح|ليس|مو|لا تجعل|مش|بدون)( |$)/);
+  const op = has(/غير متوفر|مو متوفر|مش متوفر|ناقص|خلص|خلصان|خالص|نفذ|نفد|انتهي|ماكو|مافي|مخلص|نافذ|نفاذ/) ? 'out'
+    : has(/(^| )(متوفر|توفر|رجع|رجع|موجود|وفر|وفرت|وصل)/) && !has(/جديد/) ? 'in'
+    : has(/جديد|حديث|وصل حديثا|احدث/) ? (neg ? 'nwOff' : 'nwOn')
+    : has(/اكثر طلبا|اكثر مبيعا|رائج|مطلوب|الاكثر|اشهر/) ? (neg ? 'hotOff' : 'hotOn') : '';
   if (op) {
-    const stop = new Set('عطر عطور اجعل اجعله ضع اضف الى في من قسم جديد الاسبوع الاسبوعي الاكثر اكثر طلبا غير متوفر نفذ نفد خلص انتهي توفر رجع الغ شيل ازل احذف ليس مو لا تجعل هذا هذه'.split(' '));
+    const stop = new Set('عطر عطور العطر اجعل اجعله اجعلها ضع ضعه اضف اضافه الى الي في من قسم جديد الجديد حديث احدث وصل حديثا الاسبوع الاسبوعي الاكثر اكثر طلبا مبيعا رائج مطلوب اشهر غير مو مش متوفر نفذ نفد خلص خلصان خالص انتهي ماكو مافي مخلص توفر رجع موجود وفر الغ الغاء شيل ازل احذف امسح ليس لا تجعل هذا هذه هاي هذا ال على علي عن ضمن ك'.split(' '));
     const toks = t.split(' ').filter(w => w && !stop.has(w));
     if (!toks.length) return { msg: 'ما اسم العطر؟ مثال: عطر ساوفاج جديد الأسبوع' };
-    const hits = catalog.products.filter(p => { const nm = nz(p.n + ' ' + (p.insp || '')); return toks.every(w => nm.includes(w)); });
-    if (!hits.length) return { msg: 'لم أجد عطراً باسم «' + toks.join(' ') + '». جرّب كتابة جزء آخر من الاسم.' };
+    let hits = P.filter(p => { const nm = nz(p.n + ' ' + (p.insp || '')); return toks.every(w => nm.includes(w)); });
     const exact = hits.filter(p => nz(p.n) === toks.join(' '));
-    if (hits.length > 1 && exact.length === 1) hits.splice(0, hits.length, exact[0]);
-    if (hits.length > 1) return { msg: 'وجدت ' + hits.length + ' عطور تطابق الاسم، حدّد أكثر: ' + hits.slice(0, 5).map(p => p.n).join(' · ') + (hits.length > 5 ? ' …' : '') };
-    const h = hits[0], id = h.id, txt = { out: 'غير متوفر', in: 'متوفر', nwOn: 'من جديد الأسبوع', nwOff: 'ليس من جديد الأسبوع', hotOn: 'من الأكثر طلباً', hotOff: 'ليس من الأكثر طلباً' }[op];
-    return { msg: 'تم: ' + h.n + ' ← ' + txt, change: c => { const p = c.products.find(x => x.id === id); if (!p) return; if (op === 'out') p.out = true; else if (op === 'in') delete p.out; else if (op === 'nwOn') p.nw = true; else if (op === 'nwOff') delete p.nw; else if (op === 'hotOn') p.hot = true; else delete p.hot; } };
+    if (hits.length > 1 && exact.length === 1) hits = exact;
+    const same = hits.length > 1 && hits.every(p => nz(p.n) === nz(hits[0].n));
+    if (!hits.length) return { msg: 'لم أجد عطراً باسم «' + toks.join(' ') + '». جرّب كتابة جزء آخر من الاسم.' };
+    if (hits.length > 1 && !same) return { msg: 'وجدت ' + hits.length + ' عطور تطابق الاسم، حدّد أكثر: ' + hits.slice(0, 5).map(p => p.n).join(' · ') + (hits.length > 5 ? ' …' : '') };
+    const h = hits[0], ids = hits.map(x => x.id), txt = { out: 'غير متوفر', in: 'متوفر', nwOn: 'من جديد الأسبوع', nwOff: 'ليس من جديد الأسبوع', hotOn: 'من الأكثر طلباً', hotOff: 'ليس من الأكثر طلباً' }[op];
+    return { msg: 'تم: ' + h.n + ' ← ' + txt, change: c => { c.products.filter(x => ids.includes(x.id)).forEach(p => { if (op === 'out') p.out = true; else if (op === 'in') delete p.out; else if (op === 'nwOn') p.nw = true; else if (op === 'nwOff') delete p.nw; else if (op === 'hotOn') p.hot = true; else delete p.hot; }); } };
   }
   return { msg: 'لم أفهم الأمر، ولم أنفذ شيئاً. اكتب «مساعدة» لأرى الأمثلة.' };
 }
 function aiShow() { const el = document.getElementById('aiout'); if (el) { el.innerHTML = aiOut(); el.scrollTop = el.scrollHeight; } }
-const aiOut = () => aiLog.slice(-12).map(l => `<div class="${l[0] === 'u' ? 'aiu' : 'aib'}">${l[0] === 'u' ? '🗣️ ' : '🤖 '}${esc(l.slice(1))}</div>`).join('');
+const aiOut = () => aiLog.slice(-30).map(l => `<div class="${l[0] === 'u' ? 'aiu' : 'aib'}">${l[0] === 'u' ? '🗣️ ' : '🤖 '}${esc(l.slice(1))}</div>`).join('');
 async function aiRun(raw) {
   raw = String(raw || '').trim();
   if (!raw) return;
-  aiLog.push('u' + raw);
+  aiLog.push('u' + raw.slice(0, 300));
   let r; try { r = aiParse(raw); } catch (e) { console.error(e); r = { msg: 'حدث خطأ في فهم الأمر.' }; }
   if (r.change) { const ok = await save(r.change, r.msg); aiLog.push('b' + (ok ? '✅ ' + r.msg : '⚠️ لم يُحفظ التعديل، تأكد من الإنترنت.')); }
   else aiLog.push('b' + r.msg);
-  aiShow();
+  aiSave(); aiShow();
 }
 let arec = null;
 function aiListen() {
@@ -704,7 +758,8 @@ function aiListen() {
 const aiPanel = () => `<section class="panel"><h2>🤖 مساعد الإدارة</h2>
   <div class="muted">اكتب أو قل أمراً فينفذه مباشرة. هذا المساعد داخل لوحتك فقط ولا يراه أحد غيرك. اكتب «مساعدة» لرؤية الأمثلة.</div>
   <form id="aiform" class="row"><input class="grow" name="cmd" placeholder="مثال: غيّر لون الخلفية إلى أخضر فاتح" autocomplete="off" aria-label="الأمر">${SR ? '<button type="button" class="aimic" data-act="aiVoice" aria-label="تحدّث بالأمر">🎤</button>' : ''}<button class="primary">نفّذ</button></form>
-  <div id="aiout" class="aiout">${aiOut()}</div></section>`;
+  <div id="aiout" class="aiout">${aiOut()}</div>
+  <button type="button" class="danger" data-act="aiClear">🗑️ حذف الأسئلة والأجوبة</button></section>`;
 // ---------- التحكم الصوتي ----------
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
@@ -1123,6 +1178,7 @@ const actions = {
   },
   voice: startVoice,
   aiVoice: aiListen,
+  aiClear: () => { aiLog.length = 0; store.set('ailog', []); aiShow(); toast('تم حذف الأسئلة والأجوبة'); },
   goBranches: () => document.getElementById('branches')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
   pushYes: () => enablePush(),
   pushLater: () => { store.set('pushAsked', 1); render(); },
