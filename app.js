@@ -75,7 +75,7 @@ async function start() {
     const instance = app.initializeApp({ ...config, messagingSenderId: config.messagingSenderId || String(config.appId).split(':')[1] });
     const db = fs.getFirestore(instance);
     fb = { app: instance, fs, au, db, auth: au.getAuth(instance), ref: fs.doc(db, 'shop', 'catalog') };
-    au.onAuthStateChanged(fb.auth, u => { user = u; paintAi(); codes = null; ideas = null; blocked = null; instN = null; watchChats(); watchOrders(); watchMonth(); if (catalog && location.hash === '#admin') render(); });
+    au.onAuthStateChanged(fb.auth, u => { user = u; paintAi(); formulas = null; codes = null; ideas = null; blocked = null; instN = null; watchChats(); watchOrders(); watchMonth(); if (catalog && location.hash === '#admin') render(); });
     fs.onSnapshot(fb.ref, snap => {
       // قبل أول حفظ من الإدارة تُعرض القائمة الأصلية
       catalog = snap.exists() ? snap.data() : clone(seed);
@@ -623,7 +623,7 @@ const AI_COLORS = [['ازرق فاتح', '#CFE8FF'], ['ازرق', '#BBDEFB'], ['
 const aiLog = Array.isArray(store.get('ailog')) ? store.get('ailog').slice(-50) : [];
 const aiSave = () => store.set('ailog', aiLog.slice(-50));
 const aiNum = t => { let m = t.match(/(\d+)\s*(?:الف|الاف)/); if (m) return Number(m[1]) * 1000; if (/الفين/.test(t)) return 2000; if (/(^| )الف( |$)/.test(t)) return 1000; m = t.match(/\d[\d,]*/); return m ? Number(m[0].replace(/,/g, '')) : null; };
-const AI_HELP = 'يفهم صيغاً كثيرة وباللهجة العراقية أيضاً، ومنها أسئلة: «كم طلب جديد؟» · «كم مبيعات اليوم؟» · «شكد عطر غير متوفر؟» · «كم ثبّت التطبيق؟» · «ما أكثر عطر مبيعاً؟» · «شنو حالة المتجر؟» · «شكد التوصيل؟». وأوامر: «أضف عطر اسمه إلى قسم 30 مل 5 آلاف» · «عدّل سعر عطر X إلى 10000» · «عدّل سعر قسم 5 آلاف إلى 6000» · «انقل عطر X إلى قسم VIP 30 مل 10 آلاف» · «خلي عطر X كمية 20» · «خلي كل عطور قسم 5 آلاف كمية 50» · «اظهر العطور التي بلا صورة مكونات». «احذف العطور المكررة» (يطلب تأكيداً) · «روح للصفحة الرئيسية» · «اجعل عطر X عطر اليوم» · «الدوام من 10 صباحاً إلى 11 مساءً» · «ما حالة الطلب 1005» · «اجعل الطلب 1005 مشحون» · «أضف كود خصم SAVE10 بنسبة 10» · «اعرض العطور غير المتوفرة». وأوامر أخرى: ' + 'أمثلة: «غيّر لون الخلفية إلى أخضر فاتح» · «لون البطاقات وردي» · «ارجع الألوان الأصلية» · «أغلق المتجر» / «افتح المتجر» · «أجور التوصيل داخل بلد 3000» · «أجور التوصيل للمحافظات 5000» · «توصيل مجاني من 50000» · «انشر إعلان: خصم 10%» · «احذف الإعلان» · «فعّل الإعلان 2» · «أوقف الإعلان 1» · «عطر X جديد الأسبوع» · «عطر X غير متوفر» · «عطر X من الأكثر طلباً» · «ابدأ أسبوعاً جديداً» · «حدّث الأكثر طلباً».';
+const AI_HELP = 'يفهم صيغاً كثيرة وباللهجة العراقية أيضاً، ومنها أسئلة: «كم طلب جديد؟» · «كم مبيعات اليوم؟» · «شكد عطر غير متوفر؟» · «كم ثبّت التطبيق؟» · «ما أكثر عطر مبيعاً؟» · «شنو حالة المتجر؟» · «شكد التوصيل؟». وأوامر: «أضف عطر اسمه إلى قسم 30 مل 5 آلاف» · «عدّل سعر عطر X إلى 10000» · «عدّل سعر قسم 5 آلاف إلى 6000» · «انقل عطر X إلى قسم VIP 30 مل 10 آلاف» · «خلي عطر X كمية 20» · «خلي كل عطور قسم 5 آلاف كمية 50» · «اظهر العطور التي بلا صورة مكونات». «في علبة 32 مل أضف 8 مل ساوفاج مع 8 مل دنهل دزاير والباقي كحول» (يحفظها في المختبر السري) · «ابتكر 3 توليفات 32 مل منعشة خشبية للرجال» · «احفظ التوليفة 1» · «صنّف عطر X عائلة خشبي حار» · «كم عطر غير مصنف» · «اعرض التوليفات» · «حوّل توليفة X إلى 60 مل» · «احذف التوليفة X» · «احذف العطور المكررة» (يطلب تأكيداً) · «روح للصفحة الرئيسية» · «اجعل عطر X عطر اليوم» · «الدوام من 10 صباحاً إلى 11 مساءً» · «ما حالة الطلب 1005» · «اجعل الطلب 1005 مشحون» · «أضف كود خصم SAVE10 بنسبة 10» · «اعرض العطور غير المتوفرة». وأوامر أخرى: ' + 'أمثلة: «غيّر لون الخلفية إلى أخضر فاتح» · «لون البطاقات وردي» · «ارجع الألوان الأصلية» · «أغلق المتجر» / «افتح المتجر» · «أجور التوصيل داخل بلد 3000» · «أجور التوصيل للمحافظات 5000» · «توصيل مجاني من 50000» · «انشر إعلان: خصم 10%» · «احذف الإعلان» · «فعّل الإعلان 2» · «أوقف الإعلان 1» · «عطر X جديد الأسبوع» · «عطر X غير متوفر» · «عطر X من الأكثر طلباً» · «ابدأ أسبوعاً جديداً» · «حدّث الأكثر طلباً».';
 const AI_SYN = [
   ['الجديد|الجديده|جديده', 'جديد'], ['المكرر|المكرره|المكررات|مكرره|مكررات', 'مكرر'], ['المتوفره|المتوفر|متوفره', 'متوفر'], ['الناقصه|ناقصه', 'ناقص'], ['المنتهيه|منتهيه', 'منتهي'],
   ['زرقاء|زرقا', 'ازرق'], ['خضراء|خضرا', 'اخضر'], ['حمراء|حمرا', 'احمر'], ['صفراء|صفرا', 'اصفر'], ['بيضاء|بيضا', 'ابيض'],
@@ -685,6 +685,64 @@ function aiParse(raw) {
   if (has(/^(مرحبا|اهلا|هلا|السلام عليكم|سلام|صباح الخير|مساء الخير|هلو|شلونك|شخبارك)/)) return { msg: 'أهلاً بك! أنا مساعد الإدارة. اكتب «مساعدة» لأرى ما أستطيع فعله.' };
   if (has(/^(مشكور|يسلمو|تسلم|ممتاز|حلو|زين|اوكي|ok)$/)) return { msg: 'عفواً، في خدمتك 🌹' };
   if (has(/مساعده|اوامر|ماذا تستطيع|ايش تسوي|شنو تسوي|شنو تكدر|كيف استخدمك|ساعدني|تعليمات/)) return { msg: AI_HELP };
+  // ---------- المصمم ----------
+  if (has(/(ابتكر|صمم|اقترح|اخترع|ابدع|فكر|جيب لي|اعطني)/) && has(/(توليفه|توليفات|تركيبه|تراكيب|خلطه|خلطات)/) && !has(/(احفظ|احذف)/)) return compose(raw, t);
+  if (has(/(احفظ|خزن|اعتمد|سجل)/) && has(/(توليفه|ابتكار|اقتراح|الاولي|الثانيه|الثالثه|الرابعه|الخامسه|\d)/) && aiSuggest.length) {
+    const ord = { الاولي: 1, الثانيه: 2, الثالثه: 3, الرابعه: 4, الخامسه: 5 }; let k = Number((t.match(/\d+/) || [])[0]) || 0; for (const w in ord) if (t.includes(w)) k = ord[w];
+    const r = aiSuggest[k - 1]; if (!r) return { msg: 'اكتب رقم الاقتراح من 1 إلى ' + aiSuggest.length + '. مثال: احفظ التوليفة 1' };
+    const f = { id: uid(), name: r.name.slice(0, 60), size: r.size, parts: r.parts.map(p => ({ n: p.n, ml: p.ml })), note: 'ابتكار المصمم (تقديري)' };
+    return { msg: 'تم حفظ «' + r.name + '» في مختبر التوليفات السري', run: async () => { if (await saveFormula(f)) { await loadFormulas(); } } };
+  }
+  if (has(/(صنف|صنّف|حدد عائله|عائله)/) && has(/عطر/) && FAM_W.some(([, re]) => re.test(nz(raw).replace(/صنف|عطر/g, ' ')))) {
+    const m = String(raw).match(/عطر\s+(.+?)(?:\s+(?:عائلته|عائلة|عائلتها|فئته)|[:،,]|\s+(?:منعش|حمضي|مائي|اروماتيك|اخضر|فاكهي|زهري|ورد|حلو|عنبري|حار|خشبي|عود|مسك|جلدي|باتشولي|بودري))/);
+    const nmT = m ? nz(m[1]) : ''; if (!nmT) return { msg: 'اكتب: صنّف عطر X عائلة خشبي حار' };
+    const hits = P.filter(p => nz(p.n) === nmT); const hh = hits.length ? hits : P.filter(p => nmT.split(' ').every(w => nz(p.n).includes(w)));
+    if (hh.length !== 1 && !(hh.length && hh.every(p => nz(p.n) === nz(hh[0].n)))) return { msg: hh.length ? 'حدّد الاسم أكثر: ' + hh.slice(0, 5).map(p => p.n).join(' · ') : 'لم أجد عطراً بهذا الاسم.' };
+    const tr = nz(raw), tail = tr.slice(tr.indexOf(nmT) + nmT.length), fam = FAM_W.filter(([, re]) => re.test(tail)).map(x => x[0]);
+    if (!fam.length) return { msg: 'ما العائلة العطرية؟ مثال: خشبي حار' };
+    const g = /(للرجال|رجالي|رجال)/.test(tail) ? 'm' : /(للنساء|نسائي|نساء)/.test(tail) ? 'f' : (scents[nz(hh[0].n)]?.g || 'u');
+    return { msg: 'تم تصنيف «' + hh[0].n + '»: ' + famNames(fam) + (g === 'm' ? ' · رجالي' : g === 'f' ? ' · نسائي' : ''), run: async () => { scents[nz(hh[0].n)] = { ...(scents[nz(hh[0].n)] || {}), g, f: fam, a: 0 }; await saveScents(); } };
+  }
+  if (has(/(غير مصنف|غير مصنفه|بدون تصنيف|لم تصنف|مصنف|مصنفه|التصنيف)/) && has(/(كم|اعرض|اظهر|ما هي|عدد|اسماء)/)) {
+    const un = [...new Map(P.filter(p => !scentOf(p)).map(p => [nz(p.n), p.n])).values()], cl = new Set(P.filter(p => scentOf(p)).map(p => nz(p.n))).size;
+    return { msg: 'المصنّف: ' + cl + ' اسم · غير المصنّف: ' + un.length + (has(/(اعرض|اظهر|اسماء|ما هي)/) ? ' → ' + un.slice(0, 25).join(' · ') + (un.length > 25 ? ' …' : '') : '') };
+  }
+  // ---------- التوليفات (سرية) ----------
+  { const mls = [...t.matchAll(/(\d+(?:\.\d+)?)\s*مل/g)], fw = has(/(توليفه|توليفات|تركيبه|تراكيب|وصفه|فورمولا|صيغه)/), eth = has(/(كحول|ايثانول|اثانول)/);
+    const nameF = (f, txt) => { const tk = nz(txt).split(' ').filter(w => w && !['توليفه', 'التوليفه', 'تركيبه', 'اسمها', 'باسم', 'عطر', 'الى', 'الي', 'حجم', 'مل', 'حول', 'كبر', 'صغر', 'قيس', 'احسب', 'احذف', 'امسح', 'ازل', 'شيل', 'اعرض', 'عدل', 'الحجم', 'لحجم', 'ل'].includes(w) && !/^\d/.test(w)); return (formulas || []).filter(x => tk.length && tk.every(w => nz(x.name).includes(w))); };
+    if (mls.length >= 2 && (eth || (fw && has(/(ركب|اضف|سوي|انشئ|احفظ|اعمل|خلي|سجل|ابتكر)/)))) {
+      const size = Number(mls[0][1]), rest = t.slice(mls[0].index + mls[0][0].length).replace(/(^| )و(?=\d)/g, '$1').replace(/\s+/g, ' ');
+      const parts = [];
+      for (const m of rest.matchAll(/(\d+(?:\.\d+)?)\s*مل\s*(?:من\s+)?(?:عطر\s+)?(.+?)(?=\s+(?:و|مع|\+)?\s*\d+(?:\.\d+)?\s*مل|\s+(?:و\s*)?(?:ال)?باقي|\s+(?:و\s*)?(?:كحول|ايثانول|اثانول)|$)/g)) {
+        let nm = m[2].replace(/\s+(و|مع|\+)$/, '').trim(); if (!nm) continue;
+        const toks = nm.split(' '), hits = P.filter(p => { const x = nz(p.n); return toks.every(w => x.includes(w)); }), ex = hits.filter(p => nz(p.n) === nm);
+        parts.push({ n: (ex[0] || (hits.length === 1 ? hits[0] : null))?.n.trim() || nm, ml: Number(m[1]), found: !!(ex[0] || hits.length === 1) });
+      }
+      const c = labCalc(size, parts);
+      if (!parts.length) return { msg: 'لم أفهم العطور. مثال: في علبة 32 مل أضف 8 مل ساوفاج مع 8 مل دنهل دزاير والباقي كحول' };
+      if (c.err) return { msg: '⚠️ ' + c.err + '، لم أحفظ شيئاً.' };
+      const nmM = String(raw).match(/(?:اسمها|باسم|اسمه)\s+([^:،,]+?)(?=\s+(?:حجم|علبه|علبة|في|بحجم)|[:،,]|$)/);
+      const fname = (nmM ? nmM[1].trim() : 'توليفة ' + new Date().toLocaleDateString('en-GB')).slice(0, 60);
+      const miss = parts.filter(p => !p.found).map(p => p.n);
+      const f = { id: uid(), name: fname, size, parts: parts.map(p => ({ n: p.n, ml: p.ml })), note: '' };
+      return { msg: '🧪 «' + fname + '» (' + size + ' مل): ' + parts.map(p => p.n + ' ' + p.ml + ' مل').join(' + ') + ' + كحول إيثانول ' + c.rest + ' مل · تركيز العطور ' + c.pct + '%' + (miss.length ? ' (تنبيه: لم أجد في المتجر عطراً بهذا الاسم: ' + miss.join('، ') + ')' : '') + '. تم حفظها في «مختبر التوليفات» السري.', run: async () => { if (await saveFormula(f)) { if (location.hash === '#admin') { const el = document.getElementById('formulas'); if (el) { await loadFormulas(); } } } } };
+    }
+    if (fw && has(/(توليفه|توليفات|تركيبه|تراكيب|فورمولا)/) && has(/(اعرض|اظهر|ما هي|اسماء|قائمه|كم|ورني)/)) {
+      if (!formulas) return { msg: 'افتح لوحة الإدارة أولاً ليُحمَّل المختبر ثم أعد الأمر.' };
+      return { msg: formulas.length ? 'التوليفات المحفوظة (' + formulas.length + '): ' + formulas.slice(0, 10).map(f => f.name + ' (' + f.size + ' مل)').join(' · ') : 'لا توجد توليفات محفوظة.' };
+    }
+    if (fw && has(/(توليفه|تركيبه)/) && has(/(احذف|امسح|ازل|شيل)/)) {
+      const hit = nameF(null, t); if (hit.length !== 1) return { msg: hit.length ? 'وجدت أكثر من توليفة: ' + hit.map(f => f.name).join(' · ') + '. حدّد الاسم.' : 'لم أجد توليفة بهذا الاسم. اكتب: احذف التوليفة اسمها…' };
+      const f = hit[0]; aiPending = { go: () => ({ msg: 'تم حذف التوليفة «' + f.name + '»', run: async () => { try { if (!DEMO) await fb.fs.deleteDoc(fb.fs.doc(fb.db, 'formulas', f.id)); formulas = formulas.filter(x => x.id !== f.id); const el = document.getElementById('formulas'); if (el) el.innerHTML = formulaList(); } catch (e) { console.error(e); toast('تعذر الحذف.', true); } } }) };
+      return { msg: '⚠️ سأحذف التوليفة «' + f.name + '» نهائياً. للتأكيد اكتب «نعم».' };
+    }
+    if (fw && has(/(حول|كبر|صغر|قيس|احسب|عدل الحجم)/) && mls.length >= 1) {
+      const hit = nameF(null, t.replace(/\d+(?:\.\d+)?\s*مل/g, ' ')); if (!formulas) return { msg: 'افتح لوحة الإدارة أولاً ثم أعد الأمر.' };
+      if (hit.length !== 1) return { msg: hit.length ? 'حدّد الاسم: ' + hit.map(f => f.name).join(' · ') : 'لم أجد توليفة بهذا الاسم.' };
+      const f = hit[0], sz = Number(mls[mls.length - 1][1]), k = sz / f.size, c = labCalc(f.size, f.parts);
+      return { msg: '«' + f.name + '» لحجم ' + sz + ' مل: ' + f.parts.map(p => p.n + ' ' + r1(p.ml * k) + ' مل').join(' + ') + ' + كحول إيثانول ' + r1((f.size - c.sum) * k) + ' مل' };
+    }
+  }
   // ---------- حذف المكرر ----------
   if (has(/مكرر|مكرره|مكررات|اكثر من مره|نفس الاسم|تكرار|مضاعف/)) {
     const g = {}; catalog.products.forEach(p => { const k = p.s + '|' + nz(p.n); (g[k] ||= []).push(p); });
@@ -1133,6 +1191,103 @@ function custList() {
     <div class="muted" dir="ltr">${esc(c.k)}</div><div class="muted">${c.n} طلب · ${money(c.t)} · آخر طلب ${esc(c.last.slice(0, 10))}</div></div>
     <a class="btn green" target="_blank" rel="noopener" href="https://wa.me/${esc(c.k)}?text=${encodeURIComponent('مرحباً ' + c.name + '، معك عطور أحمد المركزة. شكراً لثقتك بنا، ولك علينا خصم خاص في طلبك القادم!')}">واتساب</a></div>`).join('') || '<p class="muted">لا يوجد زبائن بعد.</p>';
 }
+// ---------- مختبر التوليفات (سري: للإدارة فقط) ----------
+let formulas = null;
+const lab = { name: '', size: 32, note: '', parts: [{ n: '', ml: '' }, { n: '', ml: '' }], edit: '' };
+const r1 = v => Math.round(v * 10) / 10;
+function labCalc(size, parts) {
+  const sz = Number(size), ps = parts.filter(p => String(p.n).trim() && Number(p.ml) > 0), sum = ps.reduce((a, p) => a + Number(p.ml), 0);
+  return { sz, ps, sum, rest: r1(sz - sum), pct: sz > 0 ? Math.round(sum / sz * 1000) / 10 : 0, err: !(sz > 0) ? 'اكتب الحجم الكلي' : sum > sz ? 'مجموع العطور (' + r1(sum) + ' مل) أكبر من الحجم الكلي' : '' };
+}
+const labSum = () => { const c = labCalc(lab.size, lab.parts); return c.err ? '⚠️ ' + esc(c.err) : `العطور: <b>${r1(c.sum)} مل</b> (تركيز ${c.pct}%) · كحول إيثانول: <b>${c.rest} مل</b> · المجموع ${r1(c.sz)} مل`; };
+async function loadFormulas() {
+  if (DEMO || !user) { formulas = formulas || []; return; }
+  try { const all = (await fb.fs.getDocs(fb.fs.collection(fb.db, 'formulas'))).docs.map(d => ({ id: d.id, ...d.data() })); scents = all.find(x => x.id === '_scents')?.map || {}; formulas = all.filter(x => x.id !== '_scents').sort((a, b) => (b.at?.seconds || 0) - (a.at?.seconds || 0)); }
+  catch (e) { console.error(e); formulas = []; toast('تعذر تحميل التوليفات. انشر القواعد الجديدة.', true); }
+  const el = document.getElementById('formulas'); if (el) el.innerHTML = formulaList();
+}
+function formulaList() {
+  if (!formulas) return '<p class="muted">جارٍ التحميل…</p>';
+  if (!formulas.length) return '<p class="muted">لا توجد توليفات محفوظة.</p>';
+  return formulas.map(f => {
+    const sc = ui.fs?.[f.id] || f.size, k = sc / f.size, c = labCalc(f.size, f.parts);
+    return `<div class="panel" data-row="${esc(f.id)}"><div class="row"><b class="grow">${esc(f.name)}</b><span class="muted">${r1(sc)} مل</span></div>
+      ${f.parts.map(p => `<div>• ${esc(p.n)}: <b>${r1(p.ml * k)} مل</b></div>`).join('')}<div>• كحول إيثانول: <b>${r1((f.size - c.sum) * k)} مل</b></div>
+      <div class="muted">تركيز العطور ${c.pct}%${f.note ? ' · ' + esc(f.note) : ''}</div>
+      <div class="row">${[f.size, 30, 50, 60, 100].filter((v, i, a) => a.indexOf(v) === i).map(v => `<button class="${v === sc ? 'primary' : ''}" data-act="formulaScale" data-id="${esc(f.id)}:${v}">${v} مل</button>`).join('')}</div>
+      <div class="row"><button class="grow" data-act="formulaEdit" data-id="${esc(f.id)}">✏️ تعديل</button><button class="danger grow" data-act="formulaDel" data-id="${esc(f.id)}">${ui.confirm === 'f' + f.id ? 'اضغط للتأكيد' : '🗑️ حذف'}</button></div></div>`;
+  }).join('');
+}
+const labPanel = () => `<section class="panel" id="lab"><h2>🧪 مختبر التوليفات</h2>
+  <div class="muted">🔒 سري: يراه أنت فقط بعد تسجيل دخولك، ولا يظهر للزبائن ولا في النسخة الاحتياطية. تضع عطوراً بالمل والباقي كحول إيثانول، ثم تحفظ التوليفة أو تحذفها متى شئت.</div>
+  <label>اسم التوليفة<input data-lab="name" maxlength="60" value="${esc(lab.name)}" placeholder="مثال: توليفة الأمير"></label>
+  <label>الحجم الكلي (مل)<input data-lab="size" type="number" step="0.5" min="1" max="1000" inputmode="decimal" value="${esc(lab.size)}"></label>
+  ${lab.parts.map((p, i) => `<div class="row"><input class="grow" list="plist" data-lab="pn" data-i="${i}" placeholder="اسم العطر" value="${esc(p.n)}"><input type="number" step="0.1" min="0" inputmode="decimal" style="width:90px" data-lab="pm" data-i="${i}" placeholder="مل" value="${esc(p.ml)}"><button type="button" data-act="labDel" data-id="${i}" aria-label="حذف">✖</button></div>`).join('')}
+  <button type="button" data-act="labAdd">+ عطر آخر</button>
+  <div class="note" id="labsum">${labSum()}</div>
+  <label>ملاحظات (اختياري)<textarea data-lab="note" rows="2" maxlength="300">${esc(lab.note)}</textarea></label>
+  <div class="row"><button class="primary grow" type="button" data-act="labSave">${lab.edit ? 'حفظ التعديل' : 'حفظ التوليفة'}</button><button type="button" class="grow" data-act="labReset">مسح</button></div>
+  <datalist id="plist">${catalog.products.slice(0, 400).map(p => `<option value="${esc(p.n)}">`).join('')}</datalist>
+  <h3>المصمم الذكي (قواعد عطرية)</h3>
+  <div class="muted">قل في المساعد 🤖: «ابتكر 3 توليفات 32 مل منعشة خشبية للرجال» ثم «احفظ التوليفة 1». يعتمد على تصنيف عطورك: المصنّف الآن <b id="scn">${new Set(catalog.products.filter(p => scentOf(p)).map(p => nz(p.n))).size}</b> اسماً من ${new Set(catalog.products.map(p => nz(p.n))).size}.</div>
+  <label class="btn pic">📥 استيراد ملف تصنيف العطور<input type="file" accept=".json,application/json" hidden id="scentfile"></label>
+  <h3>التوليفات المحفوظة</h3><div id="formulas">${formulaList()}</div></section>`;
+async function saveFormula(f) {
+  try {
+    if (DEMO) { formulas = [f, ...(formulas || []).filter(x => x.id !== f.id)]; }
+    else { const { id, ...data } = f; await fb.fs.setDoc(fb.fs.doc(fb.db, 'formulas', id), { ...data, at: fb.fs.serverTimestamp() }); formulas = null; }
+    return true;
+  } catch (e) { console.error(e); toast('لم تُحفظ التوليفة. تأكد من الإنترنت ونشر القواعد الجديدة.', true); return false; }
+}
+// ---------- مصمم التوليفات (قواعد عطرية، بيانات سرية) ----------
+let scents = {}, aiSuggest = [];
+const FAM = { FR: 'منعش حمضي', AQ: 'مائي', AR: 'أروماتيك', GR: 'أخضر', FT: 'فاكهي', FL: 'زهري', RS: 'ورد', GO: 'حلو جورماند', SP: 'حار', AM: 'عنبري فانيلي', WD: 'خشبي', OU: 'عود', MU: 'مسك', LE: 'جلدي', PA: 'باتشولي', PO: 'بودري' };
+const ROLE = { FR: 0, AQ: 0, AR: 0, GR: 0, FT: 0, FL: 1, RS: 1, SP: 1, GO: 1, WD: 2, AM: 2, OU: 2, MU: 2, LE: 2, PA: 2, PO: 2 };
+const FAM_W = [['FR', /منعش|حمضي|ليمون|حمضيات/], ['AQ', /مائي|بحري|ماء/], ['AR', /اروماتيك|لافندر|عشبي/], ['GR', /اخضر|اوراق/], ['FT', /فاكهي|فواكه|فاكهه/], ['FL', /زهري|ازهار|زهور|ياسمين/], ['RS', /ورد|وردي/], ['GO', /حلو|جورماند|شوكولا|جكليت|كراميل|قهوه/], ['AM', /عنبري|فانيل|عنبر|فانيليا/], ['SP', /حار|توابل|بهارات/], ['WD', /خشبي|خشب/], ['OU', /عود|بخور/], ['MU', /مسك/], ['LE', /جلدي|جلد/], ['PA', /باتشولي/], ['PO', /بودري|بودره/]];
+const SEASON = [[/شتوي|شتاء|برد/, ['AM', 'SP', 'WD', 'OU', 'GO']], [/صيفي|صيف|حر/, ['FR', 'AQ', 'AR', 'GR', 'FT']], [/ليلي|سهره|مسائي|ليل/, ['AM', 'OU', 'SP', 'GO', 'LE']], [/نهاري|دوام|يومي|صباحي/, ['FR', 'AQ', 'AR', 'WD', 'FL']]];
+const scentOf = p => scents[nz(p.n)];
+const famNames = f => (f || []).map(x => FAM[x]).filter(Boolean).join(' · ');
+async function saveScents() {
+  try { if (!DEMO) await fb.fs.setDoc(fb.fs.doc(fb.db, 'formulas', '_scents'), { map: scents, at: fb.fs.serverTimestamp() }); return true; }
+  catch (e) { console.error(e); toast('تعذر حفظ التصنيف. تأكد من الإنترنت ونشر القواعد.', true); return false; }
+}
+function compose(raw) {
+  const t = nz(raw);
+  const size = Number((t.match(/(\d+(?:\.\d+)?)\s*مل/) || [])[1]) || 30, conc = Math.min(40, Math.max(10, Number((t.match(/تركيز\s*(\d+)/) || [])[1]) || 25));
+  const nParts = /(ثلاثه|3)\s*عطور|ثلاثي/.test(t) ? 3 : 2, want = Math.min(5, Number((t.match(/(\d+)\s*توليفات/) || [])[1]) || (/ثلاث\s*توليفات|ثلاثه\s*توليفات/.test(t) ? 3 : 3));
+  const D = new Set(); FAM_W.forEach(([k, re]) => { if (re.test(t.replace(/عطور|عطر/g, ' '))) D.add(k); }); SEASON.forEach(([re, f]) => { if (re.test(t)) f.forEach(x => D.add(x)); });
+  const gen = /(للرجال|رجالي|رجال|رجاليه)/.test(t) ? 'm' : /(للنساء|نسائي|نساء|بناتي|حريمي)/.test(t) ? 'f' : '';
+  let cand = catalog.products.filter(p => !p.out && section(p.s) && scentOf(p)).map(p => ({ p, s: scentOf(p) }))
+    .filter(x => !gen || x.s.g === gen || x.s.g === 'u' || !x.s.g);
+  const seen = new Set(); cand = cand.filter(x => { const k = nz(x.p.n); if (seen.has(k)) return false; seen.add(k); return true; });
+  if (cand.length < nParts) return { msg: 'عدد العطور المصنّفة غير كافٍ (' + cand.length + '). استورد ملف التصنيف من «مختبر التوليفات»، أو صنّف عطوراً بالأمر: صنّف عطر X عائلة خشبي حار.' };
+  cand.forEach(x => { x.sc = 3 * x.s.f.filter(f => D.has(f)).length + (x.s.a === 1 ? 1 : 0); });
+  const sig = x => (x.s.t || '') + '|' + (x.s.b || '');
+  const pool = [...cand].sort((a, b) => b.sc - a.sc || a.p.n.localeCompare(b.p.n, 'ar')).slice(0, 28), combos = [];
+  const pick = (start, arr) => { if (arr.length === nParts) { combos.push([...arr]); return; } for (let i = start; i < pool.length; i++) { arr.push(pool[i]); pick(i + 1, arr); arr.pop(); } };
+  pick(0, []);
+  const score = c => {
+    const roles = new Set(c.map(x => Math.min(...x.s.f.map(f => ROLE[f] ?? 1)))), fams = new Set(c.flatMap(x => x.s.f));
+    const same = c.some((x, i) => c.some((y, j) => i < j && (x.s.f.slice().sort().join() === y.s.f.slice().sort().join() || (sig(x) && sig(x) === sig(y)))));
+    const cover = D.size ? [...D].filter(d => fams.has(d)).length * 2 : 0;
+    return c.reduce((a, x) => a + x.sc, 0) + roles.size * 2 + fams.size * 0.5 + cover - (same ? 3 : 0);
+  };
+  combos.sort((a, b) => score(b) - score(a));
+  const out = [], usedLead = new Set();
+  const usedSig = new Set();
+  for (const c of combos) { if (c.some(x => usedSig.has(sig(x)) && sig(x) !== '|')) continue; c.forEach(x => usedSig.add(sig(x))); out.push(c); if (out.length >= want) break; }
+  for (const c of combos) { if (out.length >= want) break; if (out.includes(c)) continue; const lead = c.slice().sort((a, b) => b.sc - a.sc)[0].p.id; if (usedLead.has(lead)) continue; usedLead.add(lead); out.push(c); }
+  const ratios = nParts === 3 ? [0.4, 0.35, 0.25] : [0.6, 0.4], total = r1(size * conc / 100);
+  const res = out.map((c, i) => {
+    const sorted = c.slice().sort((a, b) => b.sc - a.sc || ((ROLE[b.s.f[0]] ?? 1) - (ROLE[a.s.f[0]] ?? 1)));
+    let left = total; const parts = sorted.map((x, k) => { const ml = k === sorted.length - 1 ? r1(left) : r1(total * ratios[k]); left -= ml; return { n: x.p.n.trim(), ml, fam: famNames(x.s.f), notes: [x.s.t, x.s.h, x.s.b].filter(Boolean).join(' / ') }; });
+    return { name: 'ابتكار ' + (i + 1) + ': ' + parts.map(p => p.n).join(' + '), size, parts };
+  });
+  aiSuggest = res;
+  const rest = r1(size - total);
+  const lines = res.map((r, i) => (i + 1) + '️⃣ ' + r.parts.map(p => p.n + ' ' + p.ml + ' مل (' + p.fam + ')').join(' + ') + ' + كحول إيثانول ' + rest + ' مل');
+  return { msg: '🎨 اقتراحات لعلبة ' + size + ' مل بتركيز ' + conc + '%' + (D.size ? ' (مطلوب: ' + [...D].map(x => FAM[x]).join('، ') + ')' : '') + (gen ? (gen === 'm' ? ' للرجال' : ' للنساء') : '') + ':\n' + lines.join('\n') + '\nللحفظ قل: احفظ التوليفة 1. (اقتراحات تقديرية مبنية على تصنيف عطورك، جرّبها بالشم قبل الاعتماد.)' };
+}
 const backupPanel = () => `<section class="panel"><h2>النسخ الاحتياطي</h2>
   <button class="primary" data-act="backup">تنزيل نسخة العطور والإعدادات (آمنة)</button>
   <div class="muted">🔒 هذه النسخة لا تحتوي أي هاتف أو عنوان أو اسم زبون، ويمكنك رفعها أو حفظها بأمان.</div>
@@ -1324,6 +1479,7 @@ function adminPage() {
     <section class="panel"><h2>📲 من ثبّتوا التطبيق</h2><div class="total"><span>عدد الهواتف</span><b id="instn">${esc(instN ?? '…')}</b></div><div class="muted">يُحسب كل هاتف مرة واحدة عندما يفتح التطبيق المثبّت. الأعداد قبل هذا التحديث لا تُحتسب إلا بعد فتح الزبون للتطبيق.</div></section>
     <section class="panel"><h2>💡 أفكار الزبائن</h2><div id="ideas">${ideasList()}</div></section>
     <section class="panel"><h2>الزبائن</h2><div id="custs">${custList()}</div></section>
+    ${labPanel()}
     ${backupPanel()}`;
 }
 
@@ -1334,6 +1490,7 @@ function render() {
   if (location.hash === '#admin' && user && !codes) loadCodes();
   if (location.hash === '#admin' && user && !ideas) loadIdeas();
   if (location.hash === '#admin' && user && instN === null) loadInstalls();
+  if (location.hash === '#admin' && (user || DEMO) && !formulas) loadFormulas();
   if (location.hash === '#admin' && user && !blocked) loadBlocked();
   wasOpen = isOpen();
   view.innerHTML = location.hash === '#admin' ? adminPage() : location.hash === '#cart' ? cartPage() : location.hash === '#blend' ? blendPage() : location.hash === '#track' ? trackPage() : location.hash === '#chat' ? chatPage() : location.hash === '#help' ? helpPage() : shopPage();
@@ -1381,6 +1538,25 @@ const actions = {
   },
   voice: startVoice,
   aiVoice: aiListen,
+  labAdd: () => { if (lab.parts.length < 12) lab.parts.push({ n: '', ml: '' }); render(); },
+  labDel: i => { lab.parts.splice(Number(i), 1); if (!lab.parts.length) lab.parts.push({ n: '', ml: '' }); render(); },
+  labReset: () => { Object.assign(lab, { name: '', size: 32, note: '', parts: [{ n: '', ml: '' }, { n: '', ml: '' }], edit: '' }); render(); },
+  labSave: async () => {
+    const c = labCalc(lab.size, lab.parts);
+    if (c.err) return toast(c.err, true);
+    if (!c.ps.length) return toast('أضف عطراً واحداً على الأقل مع كميته بالمل.', true);
+    const f = { id: lab.edit || uid(), name: (lab.name.trim() || 'توليفة').slice(0, 60), size: c.sz, parts: c.ps.map(p => ({ n: String(p.n).trim().slice(0, 80), ml: Number(p.ml) })), note: lab.note.trim().slice(0, 300) };
+    if (await saveFormula(f)) { toast('تم حفظ التوليفة'); Object.assign(lab, { name: '', size: 32, note: '', parts: [{ n: '', ml: '' }, { n: '', ml: '' }], edit: '' }); render(); }
+  },
+  formulaScale: id => { const [fid, v] = String(id).split(':'); ui.fs = { ...(ui.fs || {}), [fid]: Number(v) }; const el = document.getElementById('formulas'); if (el) el.innerHTML = formulaList(); },
+  formulaEdit: id => { const f = (formulas || []).find(x => x.id === id); if (!f) return; Object.assign(lab, { name: f.name, size: f.size, note: f.note || '', parts: f.parts.map(p => ({ n: p.n, ml: p.ml })), edit: f.id }); render(); document.getElementById('lab')?.scrollIntoView({ behavior: 'smooth' }); },
+  formulaDel: async id => {
+    if (ui.confirm !== 'f' + id) { ui.confirm = 'f' + id; const el = document.getElementById('formulas'); if (el) el.innerHTML = formulaList(); return; }
+    ui.confirm = '';
+    try { if (!DEMO) await fb.fs.deleteDoc(fb.fs.doc(fb.db, 'formulas', id)); formulas = (formulas || []).filter(x => x.id !== id); toast('تم حذف التوليفة'); }
+    catch (e) { console.error(e); toast('تعذر الحذف.', true); }
+    const el = document.getElementById('formulas'); if (el) el.innerHTML = formulaList();
+  },
   aiClose: () => aiOpen(false),
   noIngOff: () => { ui.noIng = false; ui.alimit = 30; render(); },
   aiClear: () => { aiLog.length = 0; store.set('ailog', []); aiShow(); toast('تم حذف الأسئلة والأجوبة'); },
@@ -1629,6 +1805,7 @@ view.addEventListener('click', e => {
 });
 view.addEventListener('input', e => {
   const el = e.target;
+  if (el.dataset.lab) { const k = el.dataset.lab, i = Number(el.dataset.i); if (k === 'pn') lab.parts[i].n = el.value; else if (k === 'pm') lab.parts[i].ml = el.value; else lab[k] = el.value; const sm = document.getElementById('labsum'); if (sm) sm.innerHTML = labSum(); return; }
   if (el.id === 'code') ui.codeInput = el.value;
   if (el.dataset.field) { form[el.dataset.field] = el.value; ui.error = ''; }
   if (el.dataset.o) ui.edit[el.dataset.o] = el.value;
@@ -1640,6 +1817,18 @@ view.addEventListener('input', e => {
   if (el.id === 'aq') { ui.aq = el.value; ui.alimit = 30; document.getElementById('alist').innerHTML = adminList(); }
 });
 view.addEventListener('change', e => {
+  if (e.target.id === 'scentfile' && e.target.files[0]) {
+    (async () => {
+      try {
+        const j = JSON.parse(await e.target.files[0].text()); const m = j?.map;
+        if (!m || typeof m !== 'object' || j.v !== 1) throw new Error('bad');
+        const clean = {}; for (const [k, v] of Object.entries(m)) if (k && Array.isArray(v.f) && v.f.every(f => FAM[f])) clean[String(k).slice(0, 80)] = { g: ['m', 'f', 'u'].includes(v.g) ? v.g : 'u', f: v.f.slice(0, 4), t: String(v.t || '').slice(0, 80), h: String(v.h || '').slice(0, 80), b: String(v.b || '').slice(0, 80), a: v.a ? 1 : 0 };
+        scents = { ...scents, ...clean };
+        if (await saveScents()) { toast('تم استيراد تصنيف ' + Object.keys(clean).length + ' عطر'); render(); }
+      } catch (err) { console.error(err); toast('هذا ليس ملف تصنيف صالحاً.', true); }
+      e.target.value = '';
+    })();
+  }
   if (e.target.id === 'restore' && e.target.files[0]) readBackup(e.target.files[0]);
   if (e.target.id === 'atier') { ui.atier = e.target.value; ui.alimit = 30; render(); }
 });
