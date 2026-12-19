@@ -703,6 +703,21 @@ function aiParse(raw) {
   if (has(/^(مرحبا|اهلا|هلا|السلام عليكم|سلام|صباح الخير|مساء الخير|هلو|شلونك|شخبارك)/)) return { msg: 'أهلاً بك! أنا مساعد الإدارة. اكتب «مساعدة» لأرى ما أستطيع فعله.' };
   if (has(/^(مشكور|يسلمو|تسلم|ممتاز|حلو|زين|اوكي|ok)$/)) return { msg: 'عفواً، في خدمتك 🌹' };
   if (has(/مساعده|اوامر|ماذا تستطيع|ايش تسوي|شنو تسوي|شنو تكدر|كيف استخدمك|ساعدني|تعليمات/)) return { msg: AI_HELP };
+  // ---------- نسخ عطور 30 مل إلى 60 مل ----------
+  if (/^(كرر|انسخ|نسخ|كرري)( |$)/.test(t) && has(/30/) && has(/(50|60)/) && has(/(عطور|اقسام|الاقسام|قسم)/)) {
+    const by = z => catalog.sections.filter(s => s.size === z).sort((a, b) => a.price - b.price);
+    const A = by(30), B = by(60);
+    if (!A.length || A.length !== B.length) return { msg: 'لا أستطيع ربط أقسام 30 مل بأقسام 60 مل تلقائياً (عددها مختلف).' };
+    const plan = [], adds = [];
+    A.forEach((a, i) => {
+      const b = B[i], have = new Set(catalog.products.filter(p => p.s === b.id).map(p => nz(p.n)));
+      let k = 0; catalog.products.filter(p => p.s === a.id).forEach(p => { const key = nz(p.n); if (have.has(key)) return; have.add(key); k++; adds.push({ n: p.n, s: b.id, insp: p.insp, out: p.out, img: p.img && String(p.img).length < 400 ? p.img : undefined }); });
+      plan.push(a.name + ' ← ' + b.name + ': ' + k + ' عطر');
+    });
+    if (!adds.length) return { msg: 'كل عطور أقسام 30 مل موجودة أصلاً في أقسام 60 مل 👌' };
+    aiPending = { go: () => ({ msg: 'تم نسخ ' + adds.length + ' عطر إلى أقسام 60 مل', change: c => { adds.forEach(a => { const o = { id: 'p' + uid(), n: a.n, s: a.s }; if (a.insp) o.insp = a.insp; if (a.out) o.out = a.out; if (a.img) o.img = a.img; c.products.push(o); }); } }) };
+    return { msg: '⚠️ سأنسخ ' + adds.length + ' عطراً (دون المكرر الموجود): ' + plan.join(' · ') + '. للتأكيد اكتب «نعم».' };
+  }
   // ---------- حذف المكرر ----------
   if (has(/مكرر|مكرره|مكررات|اكثر من مره|نفس الاسم|تكرار|مضاعف/)) {
     const g = {}; catalog.products.forEach(p => { const k = p.s + '|' + nz(p.n); (g[k] ||= []).push(p); });
