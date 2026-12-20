@@ -630,11 +630,47 @@ function pmatch(p, q) {
     return sk.length >= 5 && info.words.some(w => Math.abs(w.length - sk.length) <= 1 && lev(w, sk) <= (sk.length >= 8 ? 2 : 1));
   }));
 }
+let themePrev = null;
+const THEMES = [
+  ['كريمي ذهبي', '#FBF6EE', '#FFFDF9', '#96691F', '#0C0A0B', '#2B1D12'],
+  ['أسود وذهبي', '#14110F', '#1F1A15', '#B8862B', '#000000', '#F3E9D7'],
+  ['أخضر زيتوني', '#F3F6EE', '#FFFFFF', '#3F5B45', '#1F2E22', '#1E2A20'],
+  ['وردي ناعم', '#FFF3F6', '#FFFFFF', '#B03A63', '#3A1424', '#3A1F2A'],
+  ['أزرق ملكي', '#EEF3FB', '#FFFFFF', '#1F4E9C', '#0E1B33', '#1A2538'],
+  ['بنفسجي', '#F5F0FA', '#FFFFFF', '#6B3C85', '#24102F', '#2A1B33'],
+  ['عنابي', '#FAF1F1', '#FFFFFF', '#7A1F3D', '#2A0A14', '#2F1A1E'],
+  ['تركوازي', '#EEF8F7', '#FFFFFF', '#11807A', '#0B2B2A', '#17302F'],
+  ['برتقالي دافئ', '#FFF5EB', '#FFFFFF', '#B8520F', '#2B1608', '#33200F'],
+  ['رمادي أنيق', '#F3F4F6', '#FFFFFF', '#374151', '#111827', '#1F2937'],
+  ['ليلي أزرق', '#0F172A', '#1E293B', '#0E7490', '#020617', '#E2E8F0'],
+  ['الأزرق السماوي', '#D9ECFB', '#EEF7FF', '#2E1A2B', '#0C0A0B', '#241620'],
+];
+const THKEYS = ['bg', 'card', 'main', 'head', 'text'];
+const themeOf = () => themePrev || catalog?.settings?.theme || {};
 function applyTheme() {
-  const t = catalog?.settings?.theme || {}, ok = v => /^#[0-9a-f]{6}$/i.test(v || '');
+  const t = themeOf(), ok = v => /^#[0-9a-f]{6}$/i.test(v || '');
   let el = document.getElementById('thm');
   if (!el) { el = document.createElement('style'); el.id = 'thm'; document.head.appendChild(el); }
-  el.textContent = (ok(t.bg) ? `body{background:${t.bg}!important}` : '') + (ok(t.card) ? `.card,.panel{background:${t.card}!important}` : '');
+  const lum = h => { const n = parseInt(h.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
+  let css = '';
+  if (ok(t.bg)) css += `body{background:${t.bg}!important}`;
+  if (ok(t.card)) css += `.card,.panel{background:${t.card}!important}`;
+  if (ok(t.main)) css += `.primary{background:${t.main}!important;border-color:${t.main}!important;color:#fff!important}`;
+  if (ok(t.head)) css += `header{background:${t.head}!important}`;
+  if (ok(t.text)) css += `body{color:${t.text}!important}`;
+  if (ok(t.bg) && lum(t.bg) < 0.4) css += `.muted{color:#B9B0A4!important}.accent{color:#E3B04B!important}.line{border-color:#ffffff22!important}#bnav{background:${ok(t.card) ? t.card : '#1F1A15'}!important;border-color:#ffffff22!important}#bnav a{color:#CFC6B8!important}#bnav a.on{color:#fff!important}#aibox{background:#FFFDF9!important;color:#2B1D12!important}#aibox .muted{color:#6B5966!important}`;
+  el.textContent = css;
+  const m = document.querySelector('meta[name=theme-color]'); if (m && ok(t.head)) m.content = t.head;
+}
+function themeAdmin() {
+  const t = { bg: '#FBF6EE', card: '#FFFDF9', main: '#96691F', head: '#0C0A0B', text: '#2B1D12', ...themeOf() };
+  const lab = { bg: 'الخلفية', card: 'البطاقات', main: 'الأزرار', head: 'الشريط العلوي', text: 'النصوص' };
+  return `<section class="panel"><h2>🎨 ألوان المتجر</h2>
+    <p class="muted">اضغط على مظهر لتجربته فوراً، ثم اضغط «حفظ الألوان» ليراه الزبائن.</p>
+    <div class="chips">${THEMES.map((x, i) => `<button type="button" data-act="thPick" data-id="${i}" style="min-height:64px;flex-direction:column;gap:4px;padding:6px 10px;background:${x[1]};border-color:${x[3]};color:${x[5]}"><span style="display:flex;gap:3px"><i style="width:18px;height:18px;border-radius:50%;background:${x[2]};display:block"></i><i style="width:18px;height:18px;border-radius:50%;background:${x[4]};display:block"></i><i style="width:18px;height:18px;border-radius:50%;background:${x[5]};display:block"></i></span><span style="font-size:13px">${x[0]}</span></button>`).join('')}</div>
+    <h3 style="margin-top:12px">أو اختر ألوانك بنفسك</h3>
+    <div class="chips">${THKEYS.map(k => `<label style="align-items:center;font-size:14px">${lab[k]}<input type="color" data-th="${k}" value="${t[k]}" style="width:64px;min-height:44px;padding:2px"></label>`).join('')}</div>
+    <div class="chips" style="margin-top:10px"><button type="button" class="primary" data-act="thSave">💾 حفظ الألوان</button><button type="button" data-act="thReset">↩️ الألوان الأصلية</button></div></section>`;
 }
 const nz = t => String(t || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/(\d)[,،](?=\d)/g, '$1').replace(/[.,،؟?!:؛]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
 const AI_COLORS = [['ازرق فاتح', '#CFE8FF'], ['ازرق', '#BBDEFB'], ['سماوي', '#D0F4F8'], ['اخضر فاتح', '#DDF3E4'], ['اخضر', '#C8E6C9'], ['وردي', '#FCE4EC'], ['بنفسجي فاتح', '#EADCF4'], ['بنفسجي', '#D9C3EE'],
@@ -1338,6 +1374,7 @@ function adminPage() {
       <label>اكتب اسم العطر واختره من القائمة (اتركه فارغاً لإخفائه)<input name="pick" list="pickList" autocomplete="off" value="${esc(product(st.pick) ? product(st.pick).n + ' | ' + (section(product(st.pick).s)?.name || '') : '')}"></label>
       <datalist id="pickList">${catalog.products.filter(p => section(p.s)).map(p => `<option value="${esc(p.n + ' | ' + section(p.s).name)}">`).join('')}</datalist>
       <button class="primary">حفظ</button></form>
+    ${themeAdmin()}
     ${adsAdmin()}
     <form class="panel" id="notice"><h2>الإعلان أعلى المتجر</h2>
       <label>النص (اتركه فارغاً لإخفائه)<textarea name="notice" rows="2" maxlength="200" placeholder="مثلاً: توصيل مجاني هذا الأسبوع">${esc(st.notice || '')}</textarea></label>
@@ -1367,6 +1404,7 @@ function adminPage() {
 // ---------- العرض والأحداث ----------
 function render() {
   if (!catalog) return;
+  if (!/^#admin/.test(location.hash)) themePrev = null;
   applyTheme(); paintAi();
   if (location.hash === '#admin' && user && !codes) loadCodes();
   if (location.hash === '#admin' && user && !ideas) loadIdeas();
@@ -1385,6 +1423,9 @@ function render() {
 }
 
 const actions = {
+  thPick: i => { const x = THEMES[Number(i)]; if (!x) return; themePrev = { bg: x[1], card: x[2], main: x[3], head: x[4], text: x[5] }; applyTheme(); const p = document.querySelector('[data-th]'); THKEYS.forEach(k => { const e = document.querySelector('[data-th="' + k + '"]'); if (e) e.value = themePrev[k]; }); toast('تجربة: ' + x[0] + ' (لم تُحفظ بعد)'); },
+  thSave: async () => { const t = { ...(themePrev || catalog.settings.theme || {}) }; const ok = await save(c => { c.settings = { ...c.settings, theme: t }; }, 'تم حفظ ألوان المتجر'); if (ok) themePrev = null; },
+  thReset: async () => { const ok = await save(c => { const { theme, ...rest } = c.settings; c.settings = rest; }, 'تمت إعادة الألوان الأصلية'); if (ok) { themePrev = null; applyTheme(); } },
   reload: () => location.reload(),
   ideasRefresh: () => { ideas = null; loadIdeas(); },
   ideaDel: async (_, row) => { try { await fb.fs.deleteDoc(fb.fs.doc(fb.db, 'ideas', row.dataset.id)); toast('تم حذف الفكرة'); ideas = ideas.filter(i => i.id !== row.dataset.id); document.getElementById('ideas').innerHTML = ideasList(); } catch (e) { console.error(e); toast('لم تُحذف الفكرة.', true); } },
@@ -1671,6 +1712,7 @@ view.addEventListener('click', e => {
 view.addEventListener('input', e => {
   const el = e.target;
   if (el.id === 'code') ui.codeInput = el.value;
+  if (el.dataset.th) { themePrev = { ...(themePrev || catalog.settings.theme || {}) }; themePrev[el.dataset.th] = el.value; applyTheme(); }
   if (el.dataset.field) { form[el.dataset.field] = el.value; ui.error = ''; }
   if (el.dataset.o) ui.edit[el.dataset.o] = el.value;
   if (el.id === 'oq') { ui.oq = el.value; redrawOrders(); }
