@@ -70,6 +70,7 @@ async function start() {
     banner.hidden = false;
     return render();
   }
+  try { const c = JSON.parse(localStorage.getItem('catCache') || 'null'); if (c && Array.isArray(c.products) && !/^#admin/.test(location.hash)) { catalog = c; render(); } } catch {}
   try {
     const base = 'https://www.gstatic.com/firebasejs/10.12.2/';
     const [app, fs, au] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-firestore.js'), import(base + 'firebase-auth.js')]);
@@ -80,6 +81,7 @@ async function start() {
     fs.onSnapshot(fb.ref, snap => {
       // قبل أول حفظ من الإدارة تُعرض القائمة الأصلية
       catalog = snap.exists() ? snap.data() : clone(seed);
+      try { localStorage.setItem('catCache', JSON.stringify(catalog)); } catch {}
       // لا نعيد رسم الصفحة والزبون يكتب
       if (!document.activeElement?.matches('input,textarea,select')) render();
     }, fail);
@@ -184,7 +186,7 @@ function changeQty(id, d) {
 // ---------- صفحة المتجر ----------
 const card = p => {
   const s = section(p.s);
-  return `<article class="card"><button class="heart" data-act="fav" data-id="${esc(p.id)}" aria-label="المفضلة" aria-pressed="${favs.includes(p.id)}">${favs.includes(p.id) ? '❤️' : '🤍'}</button><img src="${esc(photo(p))}" alt="" loading="lazy" onerror="this.onerror=null;this.src='bottle.jpg'"><h3>${p.hot ? '⭐ ' : ''}${esc(p.n)}</h3>${p.ing ? `<button class="link" data-act="ing" data-id="${esc(p.id)}">🧪 مكونات العطر</button>` : ''}${p.insp ? `<div class="insp">مستوحى من ${esc(p.insp)}</div>` : ''}
+  return `<article class="card"><button class="heart" data-act="fav" data-id="${esc(p.id)}" aria-label="المفضلة" aria-pressed="${favs.includes(p.id)}">${favs.includes(p.id) ? '❤️' : '🤍'}</button><img src="${esc(photo(p))}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='bottle.jpg'"><h3>${p.hot ? '⭐ ' : ''}${esc(p.n)}</h3>${p.ing ? `<button class="link" data-act="ing" data-id="${esc(p.id)}">🧪 مكونات العطر</button>` : ''}${p.insp ? `<div class="insp">مستوحى من ${esc(p.insp)}</div>` : ''}
     <div class="accent">${esc(s.name)}</div><div class="muted">${esc(s.size)} مل · <b>${money(s.price)}</b></div>${!p.out && p.q != null && p.q <= 3 ? `<div class="accent">بقي ${p.q} فقط</div>` : ''}
     ${cart[p.id] && !p.out ? `<div class="qtyrow"><button data-act="sub" data-id="${esc(p.id)}" aria-label="إلغاء إضافة واحدة">−</button><span><b>🛒 ${cart[p.id]}</b></span><button class="primary" data-act="add" data-id="${esc(p.id)}" aria-label="إضافة أخرى">+</button></div>`
       : `<button class="primary" data-act="add" data-id="${esc(p.id)}"${p.out ? ' disabled' : ''}>${p.out ? 'غير متوفر' : 'أضف إلى السلة'}</button>`}</article>`;
@@ -194,7 +196,7 @@ function shopList() {
   const all = ordered(catalog.products).filter(p => (!ui.tier || (ui.tier === '__new' ? p.nw : ui.tier === '__hot' ? p.hot : p.s === ui.tier)) && (!ui.favOnly || favs.includes(p.id)) && pmatch(p, q) && section(p.s));
   const hot = !ui.tier && !q && !ui.favOnly ? catalog.products.filter(p => p.hot && !p.out && section(p.s)) : [];
   const nw = !ui.tier && !q && !ui.favOnly ? catalog.products.filter(p => p.nw && !p.out && section(p.s)) : [];
-  return `${nw.length ? `<h2>🆕 عطور الأسبوع الجديدة</h2><div class="grid">${nw.map(card).join('')}</div>` : ''}${hot.length ? `<h2>⭐ الأكثر طلباً</h2><div class="grid">${hot.map(card).join('')}</div>` : ''}${nw.length || hot.length ? '<h2>كل العطور</h2>' : ''}
+  return `${nw.length ? `<div class="rowh"><h2>🆕 وصلت حديثاً</h2><button class="all" data-act="tier" data-id="__new">عرض الكل</button></div><div class="hscroll">${nw.map(card).join('')}</div>` : ''}${hot.length ? `<div class="rowh"><h2>⭐ الأكثر طلباً</h2><button class="all" data-act="tier" data-id="__hot">عرض الكل</button></div><div class="hscroll">${hot.map(card).join('')}</div>` : ''}${nw.length || hot.length ? '<h2>كل العطور</h2>' : ''}
     <div class="grid">${all.slice(0, ui.limit).map(card).join('')}</div>
     ${all.length ? '' : `<p class="muted center">${ui.favOnly ? 'لم تضف عطوراً للمفضلة بعد. اضغط 🤍 على أي عطر.' : 'لا يوجد عطر يطابق البحث.'}</p>`}
     ${all.length > ui.limit ? `<button class="more" data-act="more"><span class="more-ic" aria-hidden="true">✨</span><span>عرض المزيد من العطور</span><span class="more-n">${all.length - ui.limit}</span><span class="more-ar" aria-hidden="true">⌄</span></button>` : ''}`;
@@ -204,7 +206,9 @@ function shopPage() {
   const has = k => catalog.products.some(p => p[k] && section(p.s));
   const chips = [{ id: '', name: 'الكل' }, ...(has('nw') ? [{ id: '__new', name: '🆕 جديد الأسبوع' }] : []), ...(has('hot') ? [{ id: '__hot', name: '⭐ الأكثر طلباً' }] : []), ...catalog.sections].map(s =>
     `<button class="${ui.tier === s.id ? 'primary' : ''}" data-act="tier" data-id="${esc(s.id)}" aria-pressed="${ui.tier === s.id}">${esc(s.name)}</button>`).join('');
-  return `<div class="hero"><img src="bottle.jpg" alt="قنينة عطور أحمد المركزة"></div>
+  return `<div class="qrow"><div class="qwrap"><input type="search" id="q" aria-label="ابحث باسم العطر" placeholder="ابحث باسم عطرك هنا…" value="${esc(ui.q)}">${SR ? '<button type="button" class="mic" data-act="voice" aria-label="تحدّث للبحث">🎤</button>' : ''}</div><button type="button" class="qgo" data-act="goSearch" aria-label="بحث">🔍</button></div>
+    <p class="muted center" id="vmsg" hidden></p>
+    <div class="hero"><img src="bottle.jpg" alt="قنينة عطور أحمد المركزة"></div>
     <div class="center"><h1>عطور مركزة تعبئة</h1><div class="accent">منذ 2003 · صلاح الدين، قضاء بلد</div>
     <div class="muted">عطور تعبئة مستوحاة من أشهر البراندات العالمية، وخدمة خلط عطور مخصصة إلك حتى تطلع بريحتك الخاصة</div>
     <div class="muted">التوصيل داخل بلد ${money(st.insideFee)}، وباقي المناطق والمحافظات ${money(st.outsideFee)} · الدفع عند الاستلام</div></div>
@@ -221,8 +225,6 @@ function shopPage() {
     <button data-act="share">📤 شارك المتجر مع أصدقائك</button>
     <div class="row">${waButtons('واتساب', chat)}</div>
     <div class="chips">${chips}<button class="${ui.favOnly ? 'primary' : ''}" data-act="favOnly" aria-pressed="${ui.favOnly}">❤️ المفضلة${favs.length ? ' (' + favs.length + ')' : ''}</button></div>
-    <div class="qwrap"><input type="search" id="q" aria-label="ابحث باسم العطر" placeholder="ابحث باسم عطرك هنا…" value="${esc(ui.q)}">${SR ? '<button type="button" class="mic" data-act="voice" aria-label="تحدّث للبحث">🎤</button>' : ''}</div>
-    <p class="muted center" id="vmsg" hidden></p>
     <p class="muted center brandnote">ℹ️ جميع العطور مستوحاة من براندات عالمية، وليست البراند نفسه.</p>
     <div id="list">${shopList()}</div>
     ${branchesPanel()}
@@ -1377,6 +1379,8 @@ function render() {
   document.getElementById('count').textContent = n;
   const bar = document.getElementById('cartbar'), show = n > 0 && !['#cart', '#admin', '#chat'].includes(location.hash);
   bar.hidden = !show; document.body.classList.toggle('hascart', show);
+  const bn = document.getElementById('bnav'), hh = location.hash || '#';
+  if (bn) { bn.hidden = hh === '#admin'; document.body.classList.toggle('hasnav', hh !== '#admin'); bn.querySelectorAll('a').forEach(x => x.classList.toggle('on', x.getAttribute('href') === hh)); const bc = document.getElementById('bcn'); bc.textContent = n; bc.hidden = !n; }
   if (show) { document.getElementById('cbn').textContent = n; document.getElementById('cbt').textContent = money(lines().reduce((t, l) => t + l.total, 0)); }
 }
 
@@ -1419,6 +1423,7 @@ const actions = {
   aiClose: () => aiOpen(false),
   noIngOff: () => { ui.noIng = false; ui.alimit = 30; render(); },
   aiClear: () => { aiLog.length = 0; store.set('ailog', []); aiShow(); toast('تم حذف الأسئلة والأجوبة'); },
+  goSearch: () => { if (location.hash && location.hash !== '#') { location.hash = '#'; setTimeout(() => document.getElementById('q')?.focus(), 250); return; } const q = document.getElementById('q'); if (!q) return; q.scrollIntoView({ behavior: 'smooth', block: 'center' }); q.focus(); if (q.value.trim()) document.getElementById('list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   goBranches: () => document.getElementById('branches')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
   pushYes: () => enablePush(),
   pushLater: () => { store.set('pushAsked', 1); render(); },
@@ -1658,6 +1663,7 @@ const actions = {
   addSection: () => { const id = 's' + uid(); save(c => { c.sections.push({ id, name: 'قسم جديد', price: 5000, size: 30 }); }, 'أضيف قسم جديد، عدّل اسمه وسعره'); }
 };
 
+document.getElementById('bnav')?.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el) { e.preventDefault(); actions[el.dataset.act](); } });
 view.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (el) actions[el.dataset.act](el.dataset.id, el.closest('[data-row]'));
@@ -1671,7 +1677,7 @@ view.addEventListener('input', e => {
   if (el.dataset.blend) blend[el.dataset.blend] = el.value;
   if (el.id === 'bq') { blend.q = el.value; blend.limit = 15; document.getElementById('blist').innerHTML = blendResults(); }
   if (el.id === 'tn') { tracking.n = el.value; tracking.result = ''; }
-  if (el.id === 'q') { ui.q = el.value; ui.limit = 18; document.getElementById('list').innerHTML = shopList(); }
+  if (el.id === 'q') { const was = !!ui.q; ui.q = el.value; ui.limit = 18; document.getElementById('list').innerHTML = shopList();  if (!was && el.value) { const l = document.getElementById('list'); l && window.scrollTo({ top: l.getBoundingClientRect().top + scrollY - 80, behavior: 'smooth' }); } }
   if (el.id === 'aq') { ui.aq = el.value; ui.alimit = 30; document.getElementById('alist').innerHTML = adminList(); }
 });
 view.addEventListener('change', e => {
