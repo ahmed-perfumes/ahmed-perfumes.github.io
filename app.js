@@ -42,6 +42,22 @@ let favs = store.get('fav') || [];
 const form = { name: '', phone: '', zone: '', gov: '', area: '', near: '', ...store.get('me') };
 if (form.address && !form.area) form.area = form.address;
 form.phone = String(form.phone || '').replace(/^0+/, '');
+const siteUrl = () => location.origin + location.pathname;
+async function shareOut(title, text, url) {
+  const full = url ? text + '\n' + url : text;
+  try { if (navigator.share) { await navigator.share(url ? { title, text, url } : { title, text }); return; } } catch (e) { if (e?.name === 'AbortError') return; }
+  window.open('https://wa.me/?text=' + encodeURIComponent(full), '_blank', 'noopener');
+}
+// كود الإحالة: مشتق من رقم الهاتف مع رمز تحقق بسيط
+const fnv = str => { let h = 2166136261; for (const ch of str) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return h; };
+const refChk = body => (fnv('chk|' + body + '|ahm') % 36).toString(36).toUpperCase();
+const refCode = d => { const body = fnv('AHMED|' + d).toString(36).toUpperCase().padStart(6, '0').slice(-4); return 'AH' + body + refChk(body); };
+const refOk = c => /^AH[0-9A-Z]{5}$/.test(c) && refChk(c.slice(2, 6)) === c[6];
+const refBox = phone => {
+  const pct = Number(catalog.settings.refPct) || 0, d = normPhone(phone); if (!pct || !d) return '';
+  const c = refCode(d);
+  return `<div class="note">🎁 <b>كود الإحالة الخاص بك: <span dir="ltr">${c}</span></b><br>شاركه مع أصدقائك فيحصلون على خصم ${pct}% على طلبهم. وإذا اشتروا بكودك تواصل معنا لنكافئك.<br><button class="gold" data-act="shareRef" data-id="${c}">📤 شارك الكود</button></div>`;
+};
 const normPhone = raw => String(raw || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '').replace(/^964/, '').replace(/^0+/, '');
 const ui = { noIng: false, adI: 0, favOnly: false, code: null, codeMsg: '', q: '', tier: '', limit: 18, error: '', done: null, aq: '', atier: '', alimit: 30, confirm: '', sending: false, oq: '', olimit: 30, edit: null };
 const STATUS = { new: 'جديد', shipped: 'قيد التوصيل', delivered: 'تم التسليم', returned: 'مُرجَع', cancelled: 'ملغى' };
@@ -188,7 +204,7 @@ function changeQty(id, d) {
 // ---------- صفحة المتجر ----------
 const card = p => {
   const s = section(p.s);
-  return `<article class="card"><button class="heart" data-act="fav" data-id="${esc(p.id)}" aria-label="المفضلة" aria-pressed="${favs.includes(p.id)}">${favs.includes(p.id) ? '❤️' : '🤍'}</button><img src="${esc(photo(p))}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='bottle.jpg'"><h3>${p.hot ? '⭐ ' : ''}${esc(p.n)}</h3>${p.ing ? `<button class="link" data-act="ing" data-id="${esc(p.id)}">🧪 مكونات العطر</button>` : ''}${p.insp ? `<div class="insp">مستوحى من ${esc(p.insp)}</div>` : ''}
+  return `<article class="card"><button class="heart" data-act="fav" data-id="${esc(p.id)}" aria-label="المفضلة" aria-pressed="${favs.includes(p.id)}">${favs.includes(p.id) ? '❤️' : '🤍'}</button><a href="#p/${esc(p.id)}" style="display:block"><img src="${esc(photo(p))}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='bottle.jpg'"></a><h3><a href="#p/${esc(p.id)}" style="color:inherit;text-decoration:none">${p.hot ? '⭐ ' : ''}${esc(p.n)}</a></h3>${p.ing ? `<button class="link" data-act="ing" data-id="${esc(p.id)}">🧪 مكونات العطر</button>` : ''}${p.insp ? `<div class="insp">مستوحى من ${esc(p.insp)}</div>` : ''}
     <div class="accent">${esc(s.name)}</div><div class="muted">${esc(s.size)} مل · <b>${money(s.price)}</b></div>${!p.out && p.q != null && p.q <= 3 ? `<div class="accent">بقي ${p.q} فقط</div>` : ''}
     ${cart[p.id] && !p.out ? `<div class="qtyrow"><button data-act="sub" data-id="${esc(p.id)}" aria-label="إلغاء إضافة واحدة">−</button><span><b>🛒 ${cart[p.id]}</b></span><button class="primary" data-act="add" data-id="${esc(p.id)}" aria-label="إضافة أخرى">+</button></div>`
       : `<button class="primary" data-act="add" data-id="${esc(p.id)}"${p.out ? ' disabled' : ''}>${p.out ? 'غير متوفر' : 'أضف إلى السلة'}</button>`}</article>`;
@@ -227,7 +243,7 @@ function shopPage() {
     ${installBox()}
     <button data-act="share">📤 شارك المتجر مع أصدقائك</button>
     <div class="row">${waButtons('واتساب', chat)}</div>
-    <div class="chips">${chips}<button class="${ui.favOnly ? 'primary' : ''}" data-act="favOnly" aria-pressed="${ui.favOnly}">❤️ المفضلة${favs.length ? ' (' + favs.length + ')' : ''}</button></div>
+    <div class="chips">${chips}${ui.favOnly && favs.length ? '<button class="gold" data-act="shareFav">📤 شارك مفضلتي</button>' : ''}<button class="${ui.favOnly ? 'primary' : ''}" data-act="favOnly" aria-pressed="${ui.favOnly}">❤️ المفضلة${favs.length ? ' (' + favs.length + ')' : ''}</button></div>
     <p class="muted center brandnote">ℹ️ جميع العطور مستوحاة من براندات عالمية، وليست البراند نفسه.</p>
     <div id="list">${shopList()}</div>
     ${branchesPanel()}
@@ -309,6 +325,7 @@ function cartPage() {
       <div>${o.lines.map(l => `<div>- ${esc(l.name)} (${esc(l.sec)}) × ${l.qty} = ${money(l.total)}</div>`).join('')}${o.disc ? `<div>خصم ${esc(o.code)}: -${money(o.disc)}</div>` : ''}<div>التوصيل: ${o.free ? 'مجاني' : money(o.fee)}</div></div>
       <div class="note">${o.n ? 'وصلنا طلبك ✅ ' : ''}اختر <b>أحد الفرعين</b> أدناه وسيفتح واتساب، ثم اضغط <b>إرسال</b> هناك حتى نتواصل معك بسرعة.</div>
       <p>أرسل طلبك إلى <b>أحد</b> الفرعين:</p><div class="row">${waButtons('إرسال إلى', n => waLink(o, n))}</div>
+      ${o.n ? refBox(o.phone) : ''}
       <button data-act="finish">${o.n ? 'العودة للمتجر' : 'أرسلت الطلب، أفرغ السلة'}</button></div>`;
   }
   const t = totals(), st = catalog.settings;
@@ -355,7 +372,7 @@ async function order() {
   const done = { name: form.name.trim(), phone, place: form.zone === 'in' ? 'داخل بلد' : 'محافظة ' + form.gov, address: (form.gov + ' - ' + form.area.trim().slice(0, 150) + '\nأقرب نقطة دالة: ' + form.near.trim().slice(0, 120)) + (locUrl() ? '\n📍 ' + locUrl() : ''), lines: lines(), ...t, code: [ui.code?.code, t.bdisc ? 'عرض الباقة' : ''].filter(Boolean).join(' + ') };
   if (!DEMO) {
     ui.sending = true; render();
-    try { done.n = await recordOrder(done); store.set('lastOrder', done.n); tracking.n = done.n; tracking.result = ''; cart = {}; store.set('cart', cart); ui.code = null; ui.codeMsg = ''; }
+    try { done.n = await recordOrder(done); store.set('lastOrder', done.n); if (ui.code?.ref) store.set('refUsed', 1); tracking.n = done.n; tracking.result = ''; cart = {}; store.set('cart', cart); ui.code = null; ui.codeMsg = ''; }
     catch (e) {
       console.error(e); // يبقى الطلب عبر واتساب ممكناً حتى لو تعذر تسجيله
       if (e?.code === 'permission-denied') { ui.sending = false; ui.error = 'تعذّر قبول طلبك حالياً. يرجى التواصل مع المتجر.'; return render(); }
@@ -498,7 +515,9 @@ function trackPage() {
       <label>اسمك<input id="rn" maxlength="60" value="${esc(tracking.rn ?? store.get('me')?.name ?? '')}"></label>
       <label>رأيك بجملة قصيرة<textarea id="rt" rows="2" maxlength="200">${esc(tracking.rt || '')}</textarea></label>
       <button class="primary" data-act="rateSend">إرسال التقييم</button></div>` : ''}
-    <div class="row">${waButtons('استفسر من', chat)}</div></section>`;
+    ${(() => { const lc = store.get('lastCart'); return lc && Object.keys(lc).length ? '<button class="gold" data-act="reorder">🔁 اطلب نفس طلبي السابق</button>' : ''; })()}
+    ${refBox(store.get('me')?.phone)}
+    <div class="row">${waButtons('استفسر من', chat)}</div></section>`
 }
 async function track() {
   const n = Number(String(tracking.n).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
@@ -1398,6 +1417,41 @@ function adminList() {
     <button class="danger" data-act="delProduct">${ui.confirm === p.id ? 'اضغط للتأكيد' : 'حذف'}</button></div>`).join('');
   return `${ui.noIng ? `<div class="note">🧪 يعرض العطور التي لا تملك صورة مكونات (${all.length}) <button data-act="noIngOff">إلغاء الفلتر</button></div>` : ''}<p class="muted">${all.length} عطر</p><button data-act="clearNew">${ui.confirm === 'cn' ? 'اضغط للتأكيد: إلغاء «جديد الأسبوع» عن الجميع' : '🧹 بدء أسبوع جديد (مسح علامة «جديد»)'}</button>${rows}${all.length > ui.alimit ? '<button data-act="amore">عرض المزيد</button>' : ''}`;
 }
+function productPage() {
+  const id = decodeURIComponent(location.hash.slice(3)), p = product(id);
+  if (!p || !section(p.s)) return `<section class="panel center"><h1>لم نجد هذا العطر</h1><p class="muted">ربما حُذف أو تغيّر اسمه.</p><a class="btn primary" href="#">تصفّح العطور</a></section>`;
+  const key = nz(p.n), group = catalog.products.filter(x => nz(x.n) === key && section(x.s)).sort((a, b) => section(a.s).size - section(b.s).size || section(a.s).price - section(b.s).price);
+  const lead = group.find(x => x.img) || p, ing = group.find(x => x.ing);
+  const rows = group.map(x => { const s = section(x.s); return `<div class="row line"><div class="grow"><b>${esc(s.name)}</b><div class="muted">${esc(s.size)} مل · <b>${money(s.price)}</b>${x.out ? ' · غير متوفر' : ''}</div></div>${cart[x.id] && !x.out ? `<button data-act="sub" data-id="${esc(x.id)}" aria-label="إنقاص">−</button><b>🛒 ${cart[x.id]}</b><button class="primary" data-act="add" data-id="${esc(x.id)}" aria-label="زيادة">+</button>` : `<button class="primary" data-act="add" data-id="${esc(x.id)}"${x.out ? ' disabled' : ''}>${x.out ? 'غير متوفر' : 'أضف إلى السلة'}</button>`}</div>`; }).join('');
+  return `<section class="panel center"><div style="text-align:right"><a href="#">← كل العطور</a></div>
+    <img src="${esc(photo(lead))}" alt="" style="max-height:240px;width:auto;max-width:70%;object-fit:contain;margin:8px auto;display:block" onerror="this.onerror=null;this.src='bottle.jpg'">
+    <h1>${group.some(x => x.hot) ? '⭐ ' : ''}${esc(p.n)}</h1>
+    ${group.find(x => x.insp) ? `<div class="insp">مستوحى من ${esc(group.find(x => x.insp).insp)}</div>` : ''}
+    ${ing ? `<button class="link" data-act="ing" data-id="${esc(ing.id)}">🧪 مكونات العطر</button>` : ''}
+    <div style="text-align:right">${rows}</div>
+    <div class="row"><button class="gold grow" data-act="shareP" data-id="${esc(p.id)}">📤 شارك هذا العطر</button><a class="btn grow" href="#cart">🛒 السلة</a></div></section>`;
+}
+function sharedPage() {
+  const ids = location.hash.slice(3).split('.').map(decodeURIComponent).filter(Boolean).slice(0, 40), list = ids.map(product).filter(x => x && section(x.s));
+  return `<section class="panel center"><div style="text-align:right"><a href="#">← المتجر</a></div><h1>🎁 عطور مختارة لك</h1>${list.length ? `<button class="primary" data-act="addShared">أضف الكل إلى السلة</button>` : '<p class="muted">لم نجد عطوراً في هذه القائمة.</p>'}</section><div class="grid">${list.map(card).join('')}</div>`;
+}
+const refCodeOf = o => { const m = String(o.code || '').match(/AH[0-9A-Z]{5}/); return m && refOk(m[0]) ? m[0] : ''; };
+function refAdmin() {
+  const pct = Number(catalog.settings.refPct) || 0, all = new Map();
+  [...(recent || []), ...(orders || [])].forEach(o => all.set(o.n, o));
+  const list = [...all.values()], owner = {}, g = {};
+  list.forEach(o => { const d = normPhone(o.phone); if (d) owner[refCode(d)] = o.name + ' · ' + o.phone; });
+  list.filter(o => o.status !== 'cancelled' && o.status !== 'returned').forEach(o => { const c = refCodeOf(o); if (c) { const e = g[c] ||= { n: 0, v: 0 }; e.n++; e.v += sum(o); } });
+  const rows = Object.entries(g).sort((a, b) => b[1].n - a[1].n).map(([c, e]) => `<div class="row line"><div class="grow"><b dir="ltr">${c}</b> <span class="muted">${esc(owner[c] || 'صاحب الكود غير ظاهر ضمن الطلبات المحمّلة')}</span></div><span>${e.n} طلب · ${money(e.v)}</span></div>`).join('');
+  return `<section class="panel"><h2>🎁 الإحالات</h2>
+    <p class="muted">${pct ? 'خصم الصديق الحالي ' + pct + '%. كل زبون يحصل على كود بعد طلبه، وعندما يشتري صديقه به تظهر الإحالة هنا لتكافئه بنفسك (كود خصم أو هدية).' : 'الإحالة متوقفة. فعّلها بكتابة نسبة خصم في «التوصيل والواتساب» ← كود الإحالة.'}</p>
+    ${rows || '<p class="muted">لا توجد طلبات بأكواد إحالة بعد (من آخر شهرين).</p>'}</section>`;
+}
+function backupRemind() {
+  const lb = Number(store.get('lastBackup')) || 0, days = lb ? Math.floor((Date.now() - lb) / 864e5) : null;
+  if (days !== null && days < 7) return `<p class="muted">💾 آخر نسخة احتياطية من هذا الجهاز: قبل ${days ? days + ' يوم' : 'اليوم'}.</p>`;
+  return `<section class="panel"><h2>💾 تذكير النسخة الاحتياطية</h2><p>${days === null ? 'لم تأخذ نسخة احتياطية من هذا الجهاز بعد.' : 'مضى ' + days + ' يوماً على آخر نسخة احتياطية.'} النسخة تحفظ العطور والأقسام والإعدادات ولا تحتوي بيانات الزبائن.</p><button class="primary" data-act="backup">⬇️ نزّل نسخة الآن</button></section>`;
+}
 const lowLimit = () => { const v = catalog.settings.lowQ; return v == null ? 3 : Number(v) || 0; };
 function lowPanel() {
   const lim = lowLimit(); if (lim <= 0) return '';
@@ -1458,6 +1512,7 @@ function adminPage() {
     <button class="danger" data-act="delSection">${ui.confirm === s.id ? 'اضغط للتأكيد' : 'حذف'}</button></div>`).join('');
   return `<div class="row"><h1 class="grow">إدارة المتجر</h1>${DEMO ? '' : '<button data-act="logout">خروج</button>'}</div>
     <section class="panel"><h2>💬 الدردشة مع الزبائن</h2><div id="chatbox">${chatPanel()}</div></section>
+    ${backupRemind()}
     ${lowPanel()}
     ${hoursPanel()}
     <section class="panel"><h2>ملخص المبيعات</h2><div id="sales">${summary() || '<p class="muted">جارٍ الحساب…</p>'}</div></section>
@@ -1486,6 +1541,7 @@ function adminPage() {
       <label>اكتب اسم العطر واختره من القائمة (اتركه فارغاً لإخفائه)<input name="pick" list="pickList" autocomplete="off" value="${esc(product(st.pick) ? product(st.pick).n + ' | ' + (section(product(st.pick).s)?.name || '') : '')}"></label>
       <datalist id="pickList">${catalog.products.filter(p => section(p.s)).map(p => `<option value="${esc(p.n + ' | ' + section(p.s).name)}">`).join('')}</datalist>
       <button class="primary">حفظ</button></form>
+    ${refAdmin()}
     ${themeAdmin()}
     ${seasonAdmin()}
     ${bulkAdmin()}
@@ -1502,6 +1558,7 @@ function adminPage() {
       <label>توصيل مجاني للطلبات فوق (0 = غير مفعّل)<input name="freeFrom" type="number" min="0" step="1000" value="${esc(st.freeFrom || 0)}"></label>
       <label>عرض الباقة: عدد العطور المطلوب (0 = غير مفعّل)<input name="bn" type="number" min="0" max="10" value="${esc(st.bundle?.n || 0)}"></label>
       <label>عرض الباقة: نسبة الخصم %<input name="bp" type="number" min="0" max="50" value="${esc(st.bundle?.pct || 0)}"></label>
+      <label>كود الإحالة: نسبة خصم الصديق % (0 = إيقاف)<input name="refPct" type="number" min="0" max="50" value="${esc(st.refPct || 0)}"></label>
       <label>نبّهني عندما تقل كمية العطر عن (0 = إيقاف)<input name="lowQ" type="number" min="0" value="${esc(st.lowQ == null ? 3 : st.lowQ)}"></label>
       <label>أجور داخل بلد<input name="insideFee" type="number" min="0" required value="${esc(st.insideFee)}"></label>
       <label>أجور الأطراف والمحافظات<input name="outsideFee" type="number" min="0" required value="${esc(st.outsideFee)}"></label>
@@ -1530,7 +1587,7 @@ function render() {
   if (location.hash === '#admin' && user && revs === null) loadRevs();
   if (location.hash === '#admin' && user && !blocked) loadBlocked();
   wasOpen = isOpen();
-  view.innerHTML = location.hash === '#admin' ? adminPage() : location.hash === '#cart' ? cartPage() : location.hash === '#blend' ? blendPage() : location.hash === '#track' ? trackPage() : location.hash === '#chat' ? chatPage() : location.hash === '#help' ? helpPage() : shopPage();
+  view.innerHTML = /^#p\//.test(location.hash) ? productPage() : /^#f\//.test(location.hash) ? sharedPage() : location.hash === '#admin' ? adminPage() : location.hash === '#cart' ? cartPage() : location.hash === '#blend' ? blendPage() : location.hash === '#track' ? trackPage() : location.hash === '#chat' ? chatPage() : location.hash === '#help' ? helpPage() : shopPage();
   if (location.hash === '#chat') startChat(); else stopChat();
   const n = lines().reduce((a, l) => a + l.qty, 0);
   document.getElementById('count').textContent = n;
@@ -1542,6 +1599,13 @@ function render() {
 }
 
 const actions = {
+  shareP: id => { const p = product(id); if (!p) return; shareOut(p.n, 'عطر ' + p.n + ' من عطور أحمد المركزة 🌹', siteUrl() + '#p/' + encodeURIComponent(id)); },
+  shareFav: () => { const ids = favs.filter(usable); if (!ids.length) return toast('لا توجد عطور متوفرة في مفضلتك.', true); shareOut('عطوري المفضلة', 'هذه عطوري المفضلة من عطور أحمد المركزة 🌹', siteUrl() + '#f/' + ids.slice(0, 40).map(encodeURIComponent).join('.')); },
+  shareRef: c => { const pct = Number(catalog.settings.refPct) || 0; shareOut('خصم من عطور أحمد المركزة', 'استخدم كود ' + c + ' في متجر عطور أحمد المركزة واحصل على خصم ' + pct + '% على طلبك 🌹', siteUrl()); },
+  addShared: () => {
+    const ids = location.hash.slice(3).split('.').map(decodeURIComponent).filter(x => usable(x)); if (!ids.length) return toast('هذه العطور غير متوفرة حالياً.', true);
+    ids.forEach(id => { cart[id] = Math.min((cart[id] || 0) + 1, 20); }); store.set('cart', cart); store.set('cartAt', Date.now()); toast('أُضيف ' + ids.length + ' عطر إلى السلة'); location.hash = '#cart';
+  },
   goCart: () => { location.hash = '#cart'; },
   rp: id => { ui.rp = id; render(); },
   rateStar: id => { tracking.stars = Number(id); render(); },
@@ -1650,7 +1714,7 @@ const actions = {
   tier: id => { ui.tier = id; ui.limit = 18; render(); },
   zone: id => { form.zone = id; if (id === 'in' && !form.gov) form.gov = 'صلاح الدين'; ui.error = ''; render(); },
   order,
-  backup: () => exportData('json'),
+  backup: () => { exportData('json'); store.set('lastBackup', Date.now()); setTimeout(render, 400); },
   custs: () => loadCusts(),
   csv: () => exportData('csv'),
   noRestore: () => { restoring = null; render(); },
@@ -1682,6 +1746,14 @@ const actions = {
     if (ui.code) { ui.code = null; ui.codeInput = ''; ui.codeMsg = ''; return render(); }
     const code = (ui.codeInput || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
     if (!code) { ui.codeMsg = 'اكتب الكود.'; return render(); }
+    if (refOk(code)) {
+      const pct = Number(catalog.settings.refPct) || 0;
+      if (!pct) ui.codeMsg = 'الكود غير صحيح أو منتهي.';
+      else if (form.phone && refCode(normPhone(form.phone)) === code) ui.codeMsg = 'لا يمكنك استخدام كودك الخاص 😉';
+      else if (store.get('refUsed')) ui.codeMsg = 'استخدمت كود إحالة من قبل.';
+      else { ui.code = { code, pct, ref: 1 }; ui.codeMsg = 'تم تطبيق خصم الصديق 🎉'; }
+      return render();
+    }
     if (DEMO) { ui.codeMsg = 'الأكواد تعمل بعد ربط قاعدة البيانات.'; return render(); }
     try {
       const d = await fb.fs.getDoc(fb.fs.doc(fb.db, 'codes', code));
@@ -1949,7 +2021,7 @@ view.addEventListener('submit', async e => {
   if (f.id === 'settings') {
     const maps = [data.map1, data.map2].map(x => String(x || '').trim());
     if (maps.some(m => m && !/^https:\/\/\S{6,400}$/.test(m))) return toast('رابط الخريطة يجب أن يبدأ بـ https', true);
-    save(c => { c.settings = { ...c.settings, sort: data.sort === 'manual' ? 'manual' : 'alpha', addr1: String(data.addr1).trim().slice(0, 150), addr2: String(data.addr2).trim().slice(0, 150), map1: maps[0], map2: maps[1], freeFrom: Number(data.freeFrom) || 0, bundle: { n: Math.max(0, Math.min(10, Number(data.bn) || 0)), pct: Math.max(0, Math.min(50, Number(data.bp) || 0)) }, lowQ: Math.max(0, Number(data.lowQ) || 0), insideFee: Number(data.insideFee), outsideFee: Number(data.outsideFee), whatsapp: data.whatsapp, whatsapp2: data.whatsapp2 }; }, 'تم حفظ الإعدادات');
+    save(c => { c.settings = { ...c.settings, sort: data.sort === 'manual' ? 'manual' : 'alpha', addr1: String(data.addr1).trim().slice(0, 150), addr2: String(data.addr2).trim().slice(0, 150), map1: maps[0], map2: maps[1], freeFrom: Number(data.freeFrom) || 0, bundle: { n: Math.max(0, Math.min(10, Number(data.bn) || 0)), pct: Math.max(0, Math.min(50, Number(data.bp) || 0)) }, lowQ: Math.max(0, Number(data.lowQ) || 0), refPct: Math.max(0, Math.min(50, Number(data.refPct) || 0)), insideFee: Number(data.insideFee), outsideFee: Number(data.outsideFee), whatsapp: data.whatsapp, whatsapp2: data.whatsapp2 }; }, 'تم حفظ الإعدادات');
   }
 });
 window.addEventListener('hashchange', () => { ui.error = ''; ui.confirm = ''; if (location.hash !== '#cart') ui.done = null; render(); scrollTo(0, 0); });
