@@ -45,7 +45,7 @@ form.phone = String(form.phone || '').replace(/^0+/, '');
 const normPhone = raw => String(raw || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '').replace(/^964/, '').replace(/^0+/, '');
 const ui = { noIng: false, adI: 0, favOnly: false, code: null, codeMsg: '', q: '', tier: '', limit: 18, error: '', done: null, aq: '', atier: '', alimit: 30, confirm: '', sending: false, oq: '', olimit: 30, edit: null };
 const STATUS = { new: 'جديد', shipped: 'قيد التوصيل', delivered: 'تم التسليم', returned: 'مُرجَع', cancelled: 'ملغى' };
-let orders = null, ordersError = false, stopOrders = null, month = null, stopMonth = null;
+let orders = null, ordersError = false, stopOrders = null, month = null, recent = null, stopMonth = null;
 const tracking = { n: store.get('lastOrder') || '', result: '' };
 
 const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -77,7 +77,7 @@ async function start() {
     const instance = app.initializeApp({ ...config, messagingSenderId: config.messagingSenderId || String(config.appId).split(':')[1] });
     const db = fs.getFirestore(instance);
     fb = { app: instance, fs, au, db, auth: au.getAuth(instance), ref: fs.doc(db, 'shop', 'catalog') };
-    au.onAuthStateChanged(fb.auth, u => { user = u; paintAi(); codes = null; ideas = null; blocked = null; instN = null; watchChats(); watchOrders(); watchMonth(); if (catalog && location.hash === '#admin') render(); });
+    au.onAuthStateChanged(fb.auth, u => { user = u; paintAi(); codes = null; ideas = null; revs = null; blocked = null; instN = null; watchChats(); watchOrders(); watchMonth(); if (catalog && location.hash === '#admin') render(); });
     fs.onSnapshot(fb.ref, snap => {
       // قبل أول حفظ من الإدارة تُعرض القائمة الأصلية
       catalog = snap.exists() ? snap.data() : clone(seed);
@@ -166,19 +166,21 @@ function lines() {
   }).filter(Boolean);
 }
 function totals() {
-  const sub = lines().reduce((t, l) => t + l.total, 0);
-  const st = catalog.settings;
-  const disc = ui.code ? Math.round(sub * ui.code.pct / 100 / 250) * 250 : 0;
-  const after = sub - disc;
+  const L = lines(), sub = L.reduce((t, l) => t + l.total, 0), units = L.reduce((t, l) => t + l.qty, 0);
+  const st = catalog.settings, bn = Number(st.bundle?.n) || 0, bp = Number(st.bundle?.pct) || 0;
+  const bdisc = bn > 1 && bp > 0 && units >= bn ? Math.round(sub * bp / 100 / 250) * 250 : 0;
+  const cdisc = ui.code ? Math.round((sub - bdisc) * ui.code.pct / 100 / 250) * 250 : 0;
+  const disc = bdisc + cdisc, after = sub - disc;
   const free = Number(st.freeFrom) > 0 && after >= Number(st.freeFrom);
   const fee = !form.zone || !sub || free ? 0 : form.zone === 'in' ? st.insideFee : st.outsideFee;
-  return { sub, disc, fee, free, all: after + fee };
+  return { sub, disc, bdisc, cdisc, units, fee, free, all: after + fee };
 }
 function changeQty(id, d) {
   const pr = product(id);
   if (d > 0 && pr && pr.q != null && (cart[id] || 0) + d > pr.q) return toast('المتوفر من هذا العطر ' + pr.q + ' فقط.', true);
   cart[id] = (cart[id] || 0) + d;
   if (cart[id] <= 0) delete cart[id];
+  store.set('cartAt', Date.now());
   store.set('cart', cart);
   render();
 }
@@ -212,7 +214,8 @@ function shopPage() {
     <div class="center"><h1>عطور مركزة تعبئة</h1><div class="accent">منذ 2003 · صلاح الدين، قضاء بلد</div>
     <div class="muted">عطور تعبئة مستوحاة من أشهر البراندات العالمية، وخدمة خلط عطور مخصصة إلك حتى تطلع بريحتك الخاصة</div>
     <div class="muted">التوصيل داخل بلد ${money(st.insideFee)}، وباقي المناطق والمحافظات ${money(st.outsideFee)} · الدفع عند الاستلام</div></div>
-    ${st.notice ? `<div class="note" role="status">📢 ${esc(st.notice)}</div>` : ''}
+    ${(() => { const sn = seasonActive(), nt = st.notice || (sn ? '🎉 ' + sn.name + (sn.notice ? ' — ' + sn.notice : '') : ''); return nt ? `<div class="note" role="status">📢 ${esc(nt)}</div>` : ''; })()}
+    ${(() => { const k = Object.keys(cart).length, at = Number(store.get('cartAt')) || 0; return k && at && Date.now() - at > 3600e3 ? `<div class="note" role="status">👋 أهلاً بعودتك! عطورك ما زالت في السلة بانتظارك. <button class="primary" data-act="goCart">أكمل طلبك</button></div>` : ''; })()}
     ${closedNote()}
     ${adsBanner()}
     ${(() => { const d = product(st.pick); return d && !d.out && section(d.s) ? `<h2>🌟 عطر اليوم</h2><div class="pick">${card(d)}</div>` : ''; })()}
@@ -233,7 +236,7 @@ function shopPage() {
       <textarea name="text" rows="3" maxlength="500" required placeholder="اكتب فكرتك هنا…"></textarea>
       <button class="primary">إرسال الفكرة</button></form>`}
     ${faqList(st).length ? `<h2>أسئلة شائعة</h2>${faqList(st).map(([q, a]) => `<details class="note"><summary><b>${esc(q)}</b></summary><p>${esc(a)}</p></details>`).join('')}` : ''}
-    ${(st.reviews || []).length ? `<h2>قالوا عن عطورنا</h2>${st.reviews.map(r => `<blockquote class="note">“${esc(r.t)}”<div class="accent">— ${esc(r.n)}</div></blockquote>`).join('')}` : ''}
+    ${(st.reviews || []).length ? `<h2>قالوا عن عطورنا</h2>${st.reviews.map(r => `<blockquote class="note">${r.s ? '<div>' + '⭐'.repeat(Math.min(5, Number(r.s))) + '</div>' : ''}“${esc(r.t)}”<div class="accent">— ${esc(r.n)}</div></blockquote>`).join('')}` : ''}
     <p class="muted center privacy">🔒 نستخدم اسمك وهاتفك وعنوانك لتوصيل طلبك فقط، ولا نشاركها مع أحد.</p>`;
 }
 
@@ -314,9 +317,11 @@ function cartPage() {
   const zone = (z, label) => `<button type="button" class="grow ${form.zone === z ? 'primary' : ''}" data-act="zone" data-id="${z}" aria-pressed="${form.zone === z}">${label}</button>`;
   return `<div class="cols"><section class="panel"><h1>سلتك</h1>${rows || '<p class="muted">السلة فارغة.</p>'}
     <div class="total"><span>مجموع العطور</span><span>${money(t.sub)}</span></div>
-    ${t.disc ? `<div class="total"><span>خصم ${esc(ui.code.code)} (${ui.code.pct}%)</span><span>-${money(t.disc)}</span></div>` : ''}
+    ${t.bdisc ? `<div class="total"><span>🎁 عرض ${Number(st.bundle.n)} عطور (${Number(st.bundle.pct)}%)</span><span>-${money(t.bdisc)}</span></div>` : ''}
+    ${t.cdisc ? `<div class="total"><span>خصم ${esc(ui.code.code)} (${ui.code.pct}%)</span><span>-${money(t.cdisc)}</span></div>` : ''}
+    ${Number(st.bundle?.n) > 1 && Number(st.bundle?.pct) > 0 && t.sub && t.units < Number(st.bundle.n) ? `<div class="note">🎁 أضف ${Number(st.bundle.n) - t.units} عطراً آخر لتحصل على خصم ${Number(st.bundle.pct)}% على الطلب كله</div>` : ''}
     <div class="total"><span>أجور التوصيل</span><span>${t.free ? 'مجاني 🎉' : form.zone ? money(t.fee) : 'حسب المنطقة'}</span></div>
-    ${Number(st.freeFrom) > 0 && !t.free && t.sub ? `<div class="muted">أضف ${money(Number(st.freeFrom) - (t.sub - t.disc))} ليصير التوصيل مجاني</div>` : ''}
+    ${Number(st.freeFrom) > 0 && !t.free && t.sub ? `<div class="note">🚚 أضف ${money(Number(st.freeFrom) - (t.sub - t.disc))} ليصير التوصيل مجاني<div style="height:8px;border-radius:6px;background:#0002;overflow:hidden;margin-top:6px"><i style="display:block;height:100%;width:${Math.max(4, Math.min(100, Math.round((t.sub - t.disc) * 100 / Number(st.freeFrom))))}%;background:#96691F"></i></div></div>` : ''}
     <div class="row"><input class="grow" id="code" dir="ltr" placeholder="كود الخصم" autocomplete="off" value="${esc(ui.code?.code || ui.codeInput || '')}"><button data-act="applyCode">${ui.code ? 'إلغاء الكود' : 'تطبيق'}</button></div>
     ${ui.codeMsg ? `<div class="muted" role="status">${esc(ui.codeMsg)}</div>` : ''}
     <div class="total big"><span>المجموع الكلي</span><span>${money(t.all)}</span></div></section>
@@ -347,7 +352,7 @@ async function order() {
   if (ui.error) return render();
   store.set('me', { ...form, phone });
   store.set('lastCart', { ...cart });
-  const done = { name: form.name.trim(), phone, place: form.zone === 'in' ? 'داخل بلد' : 'محافظة ' + form.gov, address: (form.gov + ' - ' + form.area.trim().slice(0, 150) + '\nأقرب نقطة دالة: ' + form.near.trim().slice(0, 120)) + (locUrl() ? '\n📍 ' + locUrl() : ''), lines: lines(), code: ui.code?.code, ...t };
+  const done = { name: form.name.trim(), phone, place: form.zone === 'in' ? 'داخل بلد' : 'محافظة ' + form.gov, address: (form.gov + ' - ' + form.area.trim().slice(0, 150) + '\nأقرب نقطة دالة: ' + form.near.trim().slice(0, 120)) + (locUrl() ? '\n📍 ' + locUrl() : ''), lines: lines(), ...t, code: [ui.code?.code, t.bdisc ? 'عرض الباقة' : ''].filter(Boolean).join(' + ') };
   if (!DEMO) {
     ui.sending = true; render();
     try { done.n = await recordOrder(done); store.set('lastOrder', done.n); tracking.n = done.n; tracking.result = ''; cart = {}; store.set('cart', cart); ui.code = null; ui.codeMsg = ''; }
@@ -443,7 +448,7 @@ function orderList() {
     <div><b>${esc(o.name)}</b> · <a href="tel:${esc(o.phone)}" dir="ltr">${esc(o.phone)}</a><br>${esc(o.place)} · ${linked(o.address)}</div>
     <div>${o.items.map(i => `<div>- ${esc(i.name)} (${esc(i.sec)}) × ${i.qty} = ${money(i.price * i.qty)}</div>`).join('')}</div>
     <div class="total"><span>${o.disc ? `خصم ${esc(o.code)}: ${money(o.disc)} · ` : ''}التوصيل ${money(o.fee)}</span><b>المجموع ${money(sum(o) + o.fee)}</b></div>
-    <button data-act="printOrder" data-id="${o.n}">🖨️ طباعة الوصل</button>
+    <button data-act="printOrder" data-id="${o.n}">🖨️ طباعة الوصل</button> <button data-act="labelOrder" data-id="${o.n}">🏷️ ملصق شحن</button>
     <button class="danger" data-act="blockPhone" data-id="${o.n}">${ui.confirm === 'b' + o.n ? 'اضغط للتأكيد: حظر ' + esc(o.phone) : '🚫 حظر هذا الرقم'}</button>
     <a class="btn green" href="${esc(notifyLink(o))}" target="_blank" rel="noopener">أبلغ الزبون بالواتساب</a>
     <div class="row"><button class="primary" data-act="editOrder" data-id="${o.n}">تعديل</button>
@@ -488,6 +493,11 @@ function trackPage() {
     <label>رقم الطلب<input id="tn" inputmode="numeric" dir="ltr" placeholder="مثلاً 1001" value="${esc(tracking.n)}"></label>
     <button class="primary" data-act="track">اعرض حالة الطلب</button>
     ${tracking.result ? `<div class="note" role="status">${esc(tracking.result)}</div>` : ''}
+    ${tracking.rate && !store.get('rated' + tracking.rate) ? `<div class="panel"><b>⭐ قيّم تجربتك مع طلبك ${tracking.rate}</b>
+      <div class="chips">${[1, 2, 3, 4, 5].map(i => `<button type="button" data-act="rateStar" data-id="${i}" aria-pressed="${(tracking.stars || 5) === i}" style="font-size:22px">${i <= (tracking.stars || 5) ? '⭐' : '☆'}</button>`).join('')}</div>
+      <label>اسمك<input id="rn" maxlength="60" value="${esc(tracking.rn ?? store.get('me')?.name ?? '')}"></label>
+      <label>رأيك بجملة قصيرة<textarea id="rt" rows="2" maxlength="200">${esc(tracking.rt || '')}</textarea></label>
+      <button class="primary" data-act="rateSend">إرسال التقييم</button></div>` : ''}
     <div class="row">${waButtons('استفسر من', chat)}</div></section>`;
 }
 async function track() {
@@ -499,7 +509,9 @@ async function track() {
     const last = await fb.fs.getDoc(fb.fs.doc(fb.db, 'shop', 'counter'));
     if (!last.exists() || n > last.data().n) return show('لا يوجد طلب بهذا الرقم.');
     const st = await fb.fs.getDoc(fb.fs.doc(fb.db, 'status', String(n)));
-    show('طلب رقم ' + n + ': ' + TRACK[st.exists() ? st.data().status : 'new']);
+    const stt = st.exists() ? st.data().status : 'new';
+    tracking.rate = stt === 'delivered' ? n : null;
+    show('طلب رقم ' + n + ': ' + TRACK[stt]);
   } catch (e) { console.error(e); show('تعذر معرفة الحالة الآن. حاول لاحقاً أو راسلنا على واتساب.'); }
 }
 
@@ -517,16 +529,43 @@ function summary() {
   return box('اليوم', day) + box('هذا الشهر', sold) +
     `<div><b>الأكثر طلباً هذا الشهر</b>${top.map(([n, q], i) => `<div>${i + 1}. ${esc(n)} × ${q}</div>`).join('') || '<p class="muted">لا توجد مبيعات بعد.</p>'}</div><button data-act="autoHot">⭐ اجعل هذه العطور هي قسم «الأكثر طلباً» تلقائياً</button>`;
 }
+const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+function reportBody() {
+  if (DEMO) return '<p class="muted">التقرير يعمل بعد ربط قاعدة البيانات.</p>';
+  if (!recent) return '<p class="muted">جارٍ الحساب…</p>';
+  const now = new Date(), ms = new Date(now.getFullYear(), now.getMonth(), 1), pm = new Date(now.getFullYear(), now.getMonth() - 1, 1), rp = ui.rp || '7';
+  const from = rp === '7' ? new Date(now - 7 * 864e5) : rp === '30' ? new Date(now - 30 * 864e5) : rp === 'm' ? ms : pm, to = rp === 'pm' ? ms : new Date(8.64e15);
+  const all = recent.filter(o => { const d = o.at?.toDate?.(); return d && d >= from && d < to; });
+  const sold = all.filter(o => o.status !== 'cancelled' && o.status !== 'returned');
+  if (!all.length) return '<p class="muted">لا توجد طلبات في هذه الفترة.</p>';
+  const rev = sold.reduce((t, o) => t + sum(o), 0), fees = sold.reduce((t, o) => t + (Number(o.fee) || 0), 0);
+  const day = Array(7).fill(0), band = { 'الصباح (5–12)': 0, 'الظهر والعصر (12–5)': 0, 'المساء (5–9)': 0, 'الليل (9–5)': 0 }, sec = {};
+  sold.forEach(o => { const d = o.at.toDate(), h = d.getHours(); day[d.getDay()]++; band[h >= 5 && h < 12 ? 'الصباح (5–12)' : h >= 12 && h < 17 ? 'الظهر والعصر (12–5)' : h >= 17 && h < 21 ? 'المساء (5–9)' : 'الليل (9–5)']++; o.items.forEach(i => { const k = String(i.id).startsWith('b:') ? 'خلطة خاصة' : i.sec; sec[k] = (sec[k] || 0) + i.price * i.qty; }); });
+  const bars = (pairs, fmt = v => v) => { const mx = Math.max(1, ...pairs.map(x => x[1])); return pairs.map(([k, v]) => `<div class="row" style="gap:8px;flex-wrap:nowrap;align-items:center"><span style="min-width:96px;font-size:14px">${esc(k)}</span><span class="grow" style="background:#0001;border-radius:6px;height:14px;overflow:hidden"><i style="display:block;height:100%;width:${Math.round(v * 100 / mx)}%;background:#96691F"></i></span><b style="min-width:76px;text-align:left;font-size:13px;white-space:nowrap">${fmt(v)}</b></div>`).join(''); };
+  const bestDay = day.indexOf(Math.max(...day));
+  return `<div class="total"><span>الطلبات المُباعة (من ${all.length})</span><b>${sold.length}</b></div>
+    <div class="total"><span>قيمة العطور</span><b>${money(rev)}</b></div>
+    <div class="total"><span>متوسط الطلب</span><b>${sold.length ? money(Math.round(rev / sold.length)) : '—'}</b></div>
+    <div class="total"><span>أجور التوصيل المحصّلة</span><b>${money(fees)}</b></div>
+    <div class="total"><span>ملغى / مُرجَع</span><b>${all.length - sold.length}</b></div>
+    <b>المبيعات حسب القسم</b>${bars(Object.entries(sec).sort((a, b) => b[1] - a[1]).slice(0, 8), money)}
+    <b>الطلبات حسب اليوم</b>${bars(DAYS.map((n, i) => [n, day[i]]))}
+    <b>الطلبات حسب الوقت</b>${bars(Object.entries(band))}
+    ${sold.length ? `<p class="muted">أنشط يوم: ${DAYS[bestDay]}.</p>` : ''}`;
+}
 function watchMonth() {
   if (stopMonth) stopMonth();
-  stopMonth = null; month = null;
+  stopMonth = null; month = null; recent = null;
   if (!user) return;
   const now = new Date();
-  const q = fb.fs.query(fb.fs.collection(fb.db, 'orders'), fb.fs.where('at', '>=', new Date(now.getFullYear(), now.getMonth(), 1)));
+  const ms = new Date(now.getFullYear(), now.getMonth(), 1);
+  const q = fb.fs.query(fb.fs.collection(fb.db, 'orders'), fb.fs.where('at', '>=', new Date(now.getFullYear(), now.getMonth() - 1, 1)));
   stopMonth = fb.fs.onSnapshot(q, snap => {
-    month = snap.docs.map(d => d.data());
+    recent = snap.docs.map(d => d.data());
+    month = recent.filter(o => { const d = o.at?.toDate?.(); return d && d >= ms; });
     const el = document.getElementById('sales');
     if (el) el.innerHTML = summary();
+    const r = document.getElementById('report'); if (r) r.innerHTML = reportBody();
   }, e => console.error(e));
 }
 
@@ -648,7 +687,8 @@ const THEMES = [
 const THKEYS = ['bg', 'card', 'main', 'head', 'text'];
 const themeOf = () => themePrev || catalog?.settings?.theme || {};
 function applyTheme() {
-  const t = themeOf(), ok = v => /^#[0-9a-f]{6}$/i.test(v || '');
+  const sn = seasonActive(), sp = sn && THEMES[Number(sn.preset)], seasonT = sp ? { bg: sp[1], card: sp[2], main: sp[3], head: sp[4], text: sp[5] } : null;
+  const t = themePrev || seasonT || catalog?.settings?.theme || {}, ok = v => /^#[0-9a-f]{6}$/i.test(v || '');
   let el = document.getElementById('thm');
   if (!el) { el = document.createElement('style'); el.id = 'thm'; document.head.appendChild(el); }
   const lum = h => { const n = parseInt(h.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
@@ -679,7 +719,7 @@ const AI_COLORS = [['ازرق فاتح', '#CFE8FF'], ['ازرق', '#BBDEFB'], ['
 const aiLog = Array.isArray(store.get('ailog')) ? store.get('ailog').slice(-50) : [];
 const aiSave = () => store.set('ailog', aiLog.slice(-50));
 const aiNum = t => { let m = t.match(/(\d+)\s*(?:الف|الاف)/); if (m) return Number(m[1]) * 1000; if (/الفين/.test(t)) return 2000; if (/(^| )الف( |$)/.test(t)) return 1000; m = t.match(/\d[\d,]*/); return m ? Number(m[0].replace(/,/g, '')) : null; };
-const AI_HELP = 'يفهم صيغاً كثيرة وباللهجة العراقية أيضاً، ومنها أسئلة: «كم طلب جديد؟» · «كم مبيعات اليوم؟» · «شكد عطر غير متوفر؟» · «كم ثبّت التطبيق؟» · «ما أكثر عطر مبيعاً؟» · «شنو حالة المتجر؟» · «شكد التوصيل؟». وأوامر: «أضف عطر اسمه إلى قسم 30 مل 5 آلاف» · «عدّل سعر عطر X إلى 10000» · «عدّل سعر قسم 5 آلاف إلى 6000» · «انقل عطر X إلى قسم VIP 30 مل 10 آلاف» · «خلي عطر X كمية 20» · «خلي كل عطور قسم 5 آلاف كمية 50» · «اظهر العطور التي بلا صورة مكونات». «احذف العطور المكررة» (يطلب تأكيداً) · «روح للصفحة الرئيسية» · «اجعل عطر X عطر اليوم» · «الدوام من 10 صباحاً إلى 11 مساءً» · «ما حالة الطلب 1005» · «اجعل الطلب 1005 مشحون» · «أضف كود خصم SAVE10 بنسبة 10» · «اعرض العطور غير المتوفرة». وأوامر أخرى: ' + 'أمثلة: «غيّر لون الخلفية إلى أخضر فاتح» · «لون البطاقات وردي» · «ارجع الألوان الأصلية» · «أغلق المتجر» / «افتح المتجر» · «أجور التوصيل داخل بلد 3000» · «أجور التوصيل للمحافظات 5000» · «توصيل مجاني من 50000» · «انشر إعلان: خصم 10%» · «احذف الإعلان» · «فعّل الإعلان 2» · «أوقف الإعلان 1» · «عطر X جديد الأسبوع» · «عطر X غير متوفر» · «عطر X من الأكثر طلباً» · «ابدأ أسبوعاً جديداً» · «حدّث الأكثر طلباً».';
+const AI_HELP = 'يفهم صيغاً كثيرة وباللهجة العراقية أيضاً، ومنها أسئلة: «كم طلب جديد؟» · «كم مبيعات اليوم؟» · «شكد عطر غير متوفر؟» · «كم ثبّت التطبيق؟» · «ما أكثر عطر مبيعاً؟» · «شنو حالة المتجر؟» · «شكد التوصيل؟». وأوامر: «أضف عطر اسمه إلى قسم 30 مل 5 آلاف» · «أضف عطور إلى قسم 5 آلاف: فهرنهايت، سيجار» · «كرر عطور 30 مل في 60 مل» · «عدّل سعر عطر X إلى 10000» · «عدّل سعر قسم 5 آلاف إلى 6000» · «انقل عطر X إلى قسم VIP 30 مل 10 آلاف» · «خلي عطر X كمية 20» · «خلي كل عطور قسم 5 آلاف كمية 50» · «اظهر العطور التي بلا صورة مكونات». «احذف العطور المكررة» (يطلب تأكيداً) · «روح للصفحة الرئيسية» · «اجعل عطر X عطر اليوم» · «الدوام من 10 صباحاً إلى 11 مساءً» · «ما حالة الطلب 1005» · «اجعل الطلب 1005 مشحون» · «أضف كود خصم SAVE10 بنسبة 10» · «اعرض العطور غير المتوفرة». وأوامر أخرى: ' + 'أمثلة: «غيّر لون الخلفية إلى أخضر فاتح» · «لون البطاقات وردي» · «ارجع الألوان الأصلية» · «أغلق المتجر» / «افتح المتجر» · «أجور التوصيل داخل بلد 3000» · «أجور التوصيل للمحافظات 5000» · «توصيل مجاني من 50000» · «انشر إعلان: خصم 10%» · «احذف الإعلان» · «فعّل الإعلان 2» · «أوقف الإعلان 1» · «عطر X جديد الأسبوع» · «عطر X غير متوفر» · «عطر X من الأكثر طلباً» · «ابدأ أسبوعاً جديداً» · «حدّث الأكثر طلباً».';
 const AI_SYN = [
   ['الجديد|الجديده|جديده', 'جديد'], ['المكرر|المكرره|المكررات|مكرره|مكررات', 'مكرر'], ['المتوفره|المتوفر|متوفره', 'متوفر'], ['الناقصه|ناقصه', 'ناقص'], ['المنتهيه|منتهيه', 'منتهي'],
   ['زرقاء|زرقا', 'ازرق'], ['خضراء|خضرا', 'اخضر'], ['حمراء|حمرا', 'احمر'], ['صفراء|صفرا', 'اصفر'], ['بيضاء|بيضا', 'ابيض'],
@@ -826,6 +866,17 @@ function aiParse(raw) {
     if (has(/اكثر طلبا|رائج|مطلوب/)) return list(P.filter(p => p.hot), 'الأكثر طلباً');
     if (has(/(بدون|بلا|ما فيها|ماكو|ناقص).*صوره|صوره.*(ناقصه|مفقوده)/) && !has(/مكونات/)) return list(P.filter(p => !p.img), 'العطور بلا صورة');
     if (has(/(كميه|مخزون).*(قليل|منخفض|ينفذ|اقل)|قليله الكميه|على وشك/)) return list(P.filter(p => p.q != null && p.q <= 3 && !p.out), 'العطور التي كميتها قليلة (3 أو أقل)');
+  }
+  // ---------- إضافة عدة عطور ----------
+  if (has(/(اضف|ضيف|زيد|اضافه|ادخل)/) && has(/عطور/) && /[:：\n]/.test(String(raw))) {
+    const m = String(raw).match(/^[\s\S]*?(?:إلى|الى|الي|إلي|في|ضمن|لقسم|بقسم)\s*(?:قسم\s*)?([^:：\n]+?)\s*[:：\n]\s*([\s\S]+)$/);
+    if (!m) return { msg: 'اكتب هكذا: أضف عطور إلى قسم 30 مل 5 آلاف: فهرنهايت، سيجار، كوبرا' };
+    const r = aiSection(m[1]); if (!r.sec) return { msg: aiSecMsg(r, 'أي قسم؟') };
+    const have = new Set(P.filter(p => p.s === r.sec.id).map(p => nz(p.n))), out = [];
+    m[2].split(/[\n،,؛;]+/).map(x => x.replace(/\s+/g, ' ').trim().slice(0, 80)).filter(Boolean).slice(0, 300).forEach(n => { const k = nz(n); if (!have.has(k)) { have.add(k); out.push(n); } });
+    if (!out.length) return { msg: 'كل هذه العطور موجودة في القسم من قبل.' };
+    const sid = r.sec.id;
+    return { msg: 'تمت إضافة ' + out.length + ' عطر إلى قسم ' + r.sec.name, change: c => { out.forEach(n => c.products.push({ id: 'p' + uid(), n, s: sid })); } };
   }
   // ---------- إضافة عطر / سعر / كمية / مكونات ----------
   if (has(/(اضف|ضيف|زيد|اضافه|انشئ|اعمل|سوي|اضيف|ادخل)/) && has(/عطر/) && has(/(الي|الى|في|ضمن|لقسم|بقسم|قسم)/) && !has(/اعلان|متجر/)) {
@@ -1243,6 +1294,20 @@ async function loadInstalls() {
   catch (e) { console.error(e); instN = 'تعذر التحميل (انشر القواعد الجديدة)'; }
   const el = document.getElementById('instn'); if (el) el.textContent = instN;
 }
+let revs = null;
+async function loadRevs() {
+  if (DEMO || !user) return;
+  try { revs = (await fb.fs.getDocs(fb.fs.query(fb.fs.collection(fb.db, 'reviews'), fb.fs.orderBy('at', 'desc'), fb.fs.limit(40)))).docs.map(d => ({ id: d.id, ...d.data() })); }
+  catch (e) { console.error(e); revs = []; toast('تعذر تحميل التقييمات. انشر القواعد الجديدة.', true); }
+  const el = document.getElementById('revs'); if (el) el.innerHTML = revsList();
+}
+function revsList() {
+  if (DEMO) return '<p class="muted">التقييمات تعمل بعد ربط قاعدة البيانات.</p>';
+  if (!revs) return '<p class="muted">جارٍ التحميل…</p>';
+  if (!revs.length) return '<p class="muted">لا توجد تقييمات بعد. تظهر هنا بعد أن يقيّم الزبون طلبه المُسلَّم من صفحة التتبع.</p>';
+  return revs.map(r => `<div class="row line"><div class="grow">${'⭐'.repeat(Math.min(5, Number(r.stars) || 0))} <b>${esc(r.name)}</b> <span class="muted">طلب ${esc(r.n)}</span><div>${esc(r.t)}</div></div>
+    ${r.ok ? '<span class="note">معروض ✔</span>' : `<button class="primary" data-act="revOk" data-id="${esc(r.id)}">✅ اعتماد</button>`}<button class="danger" data-act="revDel" data-id="${esc(r.id)}">🗑️</button></div>`).join('');
+}
 let ideas = null;
 async function loadIdeas() {
   if (DEMO || !user) return;
@@ -1333,6 +1398,48 @@ function adminList() {
     <button class="danger" data-act="delProduct">${ui.confirm === p.id ? 'اضغط للتأكيد' : 'حذف'}</button></div>`).join('');
   return `${ui.noIng ? `<div class="note">🧪 يعرض العطور التي لا تملك صورة مكونات (${all.length}) <button data-act="noIngOff">إلغاء الفلتر</button></div>` : ''}<p class="muted">${all.length} عطر</p><button data-act="clearNew">${ui.confirm === 'cn' ? 'اضغط للتأكيد: إلغاء «جديد الأسبوع» عن الجميع' : '🧹 بدء أسبوع جديد (مسح علامة «جديد»)'}</button>${rows}${all.length > ui.alimit ? '<button data-act="amore">عرض المزيد</button>' : ''}`;
 }
+const lowLimit = () => { const v = catalog.settings.lowQ; return v == null ? 3 : Number(v) || 0; };
+function lowPanel() {
+  const lim = lowLimit(); if (lim <= 0) return '';
+  const low = catalog.products.filter(p => p.q != null && Number(p.q) <= lim && !p.out && section(p.s));
+  if (!low.length) return '';
+  return `<section class="panel"><h2>⚠️ عطور قاربت على النفاد (${low.length})</h2>${low.slice(0, 25).map(p => `<div class="row line"><span class="grow">${esc(p.n)} <span class="muted">${esc(section(p.s).name)}</span></span><b>${Number(p.q) <= 0 ? 'نفدت' : 'باقي ' + p.q}</b></div>`).join('')}${low.length > 25 ? '<p class="muted">…والمزيد.</p>' : ''}<p class="muted">يمكنك تغيير حدّ التنبيه من «التوصيل والواتساب».</p></section>`;
+}
+function seasonActive() {
+  const sn = catalog?.settings?.season; if (!sn || !sn.on || !sn.from || !sn.to) return null;
+  const t = new Date().toLocaleDateString('sv');
+  return sn.from <= t && t <= sn.to ? sn : null;
+}
+function seasonAdmin() {
+  const sn = catalog.settings.season || {};
+  return `<form class="panel" id="season"><h2>🌙 موسم المناسبات</h2>
+    <p class="muted">يغيّر ألوان المتجر وينشر إعلاناً تلقائياً بين تاريخين، ثم يعود كل شيء لوضعه الطبيعي.</p>
+    <label>اسم المناسبة<input name="name" maxlength="40" placeholder="مثلاً: رمضان كريم" value="${esc(sn.name || '')}"></label>
+    <label>من تاريخ<input name="from" type="date" value="${esc(sn.from || '')}"></label>
+    <label>إلى تاريخ<input name="to" type="date" value="${esc(sn.to || '')}"></label>
+    <label>المظهر<select name="preset">${THEMES.map((x, i) => `<option value="${i}"${Number(sn.preset) === i ? ' selected' : ''}>${x[0]}</option>`).join('')}</select></label>
+    <label>نص الإعلان (اختياري)<input name="notice" maxlength="150" placeholder="مثلاً: خصم 10% طوال الشهر" value="${esc(sn.notice || '')}"></label>
+    <label class="row"><input name="on" type="checkbox" style="width:auto;min-height:0"${sn.on ? ' checked' : ''}> تفعيل الموسم</label>
+    <p class="muted">${seasonActive() ? '✅ الموسم يعمل الآن.' : sn.on ? '⏳ مفعّل، لكنه خارج التواريخ حالياً.' : 'غير مفعّل.'}</p>
+    <button class="primary">حفظ الموسم</button></form>`;
+}
+function bulkAdmin() {
+  return `<form class="panel" id="bulk"><h2>➕ إضافة عطور دفعة واحدة</h2>
+    <label>القسم<select name="s">${catalog.sections.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>
+    <label>أسماء العطور (كل اسم في سطر، أو افصل بفاصلة)<textarea name="names" rows="6" placeholder="فهرنهايت&#10;سيجار&#10;كوبرا"></textarea></label>
+    <p class="muted">الموجود في القسم نفسه لا يُكرَّر.</p>
+    <button class="primary">أضف العطور</button></form>`;
+}
+const catBytes = () => { try { return new Blob([JSON.stringify(catalog)]).size; } catch { return JSON.stringify(catalog).length; } };
+function sizeAdmin() {
+  const b = catBytes(), pc = Math.min(100, Math.round(b * 100 / 1048576)), pics = catalog.products.filter(p => String(p.img || '').startsWith('data:')).length;
+  return `<section class="panel"><h2>🗜️ حجم الكتالوج وسرعة المتجر</h2>
+    <div class="total"><span>حجم بيانات المتجر</span><b>${Math.round(b / 1024)} ك.ب من 1024</b></div>
+    <div style="height:10px;border-radius:6px;background:#0002;overflow:hidden"><i style="display:block;height:100%;width:${pc}%;background:${pc > 85 ? '#C62828' : '#96691F'}"></i></div>
+    <p class="muted">الصور المحفوظة داخل الكتالوج: ${pics}. كلما صغر الحجم فُتح المتجر أسرع.</p>
+    <button data-act="compress">${ui.confirm === 'cmp' ? 'اضغط للتأكيد: ضغط الصور' : '🗜️ ضغط صور العطور'}</button>
+    ${ui.confirm === 'cmp' ? '<p class="muted">سيُعاد ضغط الصور بجودة أقل قليلاً ولا يمكن التراجع، فخذ نسخة احتياطية أولاً.</p>' : ''}</section>`;
+}
 function adminPage() {
   if (!DEMO && !user) {
     return `<form class="panel" id="login"><h1>دخول الإدارة</h1>
@@ -1351,8 +1458,13 @@ function adminPage() {
     <button class="danger" data-act="delSection">${ui.confirm === s.id ? 'اضغط للتأكيد' : 'حذف'}</button></div>`).join('');
   return `<div class="row"><h1 class="grow">إدارة المتجر</h1>${DEMO ? '' : '<button data-act="logout">خروج</button>'}</div>
     <section class="panel"><h2>💬 الدردشة مع الزبائن</h2><div id="chatbox">${chatPanel()}</div></section>
+    ${lowPanel()}
     ${hoursPanel()}
     <section class="panel"><h2>ملخص المبيعات</h2><div id="sales">${summary() || '<p class="muted">جارٍ الحساب…</p>'}</div></section>
+    <section class="panel"><h2>📊 تقرير المبيعات</h2>
+      <div class="chips">${[['7', 'آخر 7 أيام'], ['30', 'آخر 30 يوماً'], ['m', 'هذا الشهر'], ['pm', 'الشهر الماضي']].map(([k, n]) => `<button data-act="rp" data-id="${k}" class="${(ui.rp || '7') === k ? 'primary' : ''}">${n}</button>`).join('')}</div>
+      <div id="report">${reportBody()}</div></section>
+    <section class="panel"><h2>⭐ تقييمات الزبائن</h2><div id="revs">${revsList()}</div></section>
     <section class="panel"><h2>الطلبات</h2>
       <input type="search" id="oq" placeholder="ابحث برقم الطلب أو الاسم أو الهاتف" aria-label="ابحث في الطلبات" value="${esc(ui.oq)}">
       <div id="olist">${orderList()}</div></section>
@@ -1375,6 +1487,9 @@ function adminPage() {
       <datalist id="pickList">${catalog.products.filter(p => section(p.s)).map(p => `<option value="${esc(p.n + ' | ' + section(p.s).name)}">`).join('')}</datalist>
       <button class="primary">حفظ</button></form>
     ${themeAdmin()}
+    ${seasonAdmin()}
+    ${bulkAdmin()}
+    ${sizeAdmin()}
     ${adsAdmin()}
     <form class="panel" id="notice"><h2>الإعلان أعلى المتجر</h2>
       <label>النص (اتركه فارغاً لإخفائه)<textarea name="notice" rows="2" maxlength="200" placeholder="مثلاً: توصيل مجاني هذا الأسبوع">${esc(st.notice || '')}</textarea></label>
@@ -1385,6 +1500,9 @@ function adminPage() {
     <form class="panel" id="settings"><h2>التوصيل والواتساب</h2>
       <label>ترتيب العطور للزبائن<select name="sort"><option value="alpha"${st.sort !== 'manual' ? ' selected' : ''}>أبجدي (أ، ب، ت…)</option><option value="manual"${st.sort === 'manual' ? ' selected' : ''}>يدوي (حسب أزرار ▲ ▼)</option></select></label>
       <label>توصيل مجاني للطلبات فوق (0 = غير مفعّل)<input name="freeFrom" type="number" min="0" step="1000" value="${esc(st.freeFrom || 0)}"></label>
+      <label>عرض الباقة: عدد العطور المطلوب (0 = غير مفعّل)<input name="bn" type="number" min="0" max="10" value="${esc(st.bundle?.n || 0)}"></label>
+      <label>عرض الباقة: نسبة الخصم %<input name="bp" type="number" min="0" max="50" value="${esc(st.bundle?.pct || 0)}"></label>
+      <label>نبّهني عندما تقل كمية العطر عن (0 = إيقاف)<input name="lowQ" type="number" min="0" value="${esc(st.lowQ == null ? 3 : st.lowQ)}"></label>
       <label>أجور داخل بلد<input name="insideFee" type="number" min="0" required value="${esc(st.insideFee)}"></label>
       <label>أجور الأطراف والمحافظات<input name="outsideFee" type="number" min="0" required value="${esc(st.outsideFee)}"></label>
       <label>واتساب الفرع الثاني (راجي) بالصيغة الدولية<input name="whatsapp" dir="ltr" required pattern="964[0-9]{10}" value="${esc(st.whatsapp)}"></label>
@@ -1409,6 +1527,7 @@ function render() {
   if (location.hash === '#admin' && user && !codes) loadCodes();
   if (location.hash === '#admin' && user && !ideas) loadIdeas();
   if (location.hash === '#admin' && user && instN === null) loadInstalls();
+  if (location.hash === '#admin' && user && revs === null) loadRevs();
   if (location.hash === '#admin' && user && !blocked) loadBlocked();
   wasOpen = isOpen();
   view.innerHTML = location.hash === '#admin' ? adminPage() : location.hash === '#cart' ? cartPage() : location.hash === '#blend' ? blendPage() : location.hash === '#track' ? trackPage() : location.hash === '#chat' ? chatPage() : location.hash === '#help' ? helpPage() : shopPage();
@@ -1423,6 +1542,40 @@ function render() {
 }
 
 const actions = {
+  goCart: () => { location.hash = '#cart'; },
+  rp: id => { ui.rp = id; render(); },
+  rateStar: id => { tracking.stars = Number(id); render(); },
+  rateSend: async () => {
+    const n = tracking.rate, stars = tracking.stars || 5, t = (document.getElementById('rt')?.value || '').trim().slice(0, 200), name = ((document.getElementById('rn')?.value || '').trim() || 'زبون').slice(0, 60);
+    if (!n) return; if (!t) return toast('اكتب رأيك بجملة قصيرة.', true);
+    try { await fb.fs.setDoc(fb.fs.doc(fb.db, 'reviews', String(n)), { n, name, stars, t, at: fb.fs.serverTimestamp() }); store.set('rated' + n, 1); tracking.rate = null; tracking.rt = ''; tracking.result = 'شكراً لتقييمك 🌹 سيظهر بعد مراجعة الإدارة.'; render(); }
+    catch (e) { console.error(e); toast('تعذّر الإرسال، أو أن هذا الطلب قُيِّم من قبل.', true); }
+  },
+  revOk: async id => {
+    const r = (revs || []).find(x => x.id === id); if (!r) return;
+    const ok = await save(c => { c.settings = { ...c.settings, reviews: [...(c.settings.reviews || []), { n: r.name, t: r.t, s: Number(r.stars) || 5 }].slice(-12) }; }, 'تم اعتماد التقييم وظهر في المتجر');
+    if (ok) { try { await fb.fs.updateDoc(fb.fs.doc(fb.db, 'reviews', id), { ok: true }); r.ok = true; } catch (e) { console.error(e); } const el = document.getElementById('revs'); if (el) el.innerHTML = revsList(); }
+  },
+  revDel: async id => { try { await fb.fs.deleteDoc(fb.fs.doc(fb.db, 'reviews', id)); revs = (revs || []).filter(x => x.id !== id); const el = document.getElementById('revs'); if (el) el.innerHTML = revsList(); toast('تم حذف التقييم'); } catch (e) { console.error(e); toast('تعذر الحذف.', true); } },
+  compress: async () => {
+    if (ui.confirm !== 'cmp') { ui.confirm = 'cmp'; return render(); }
+    ui.confirm = ''; toast('جارٍ ضغط الصور… انتظر قليلاً');
+    const map = {}; let saved = 0;
+    for (const p of catalog.products) {
+      if (!String(p.img || '').startsWith('data:') || p.img.length < 9000) continue;
+      try { const d = await shrink(await (await fetch(p.img)).blob(), 300, 0.6); if (d.length < p.img.length * 0.9) { saved += p.img.length - d.length; map[p.id] = d; } } catch (e) { console.error(e); }
+    }
+    const n = Object.keys(map).length;
+    if (!n) { render(); return toast('الصور مضغوطة أصلاً ولا يوجد ما يُوفَّر.'); }
+    save(c => { c.products.forEach(p => { if (map[p.id]) p.img = map[p.id]; }); }, 'تم ضغط ' + n + ' صورة ووفّرت ' + Math.round(saved / 1024) + ' ك.ب');
+  },
+  labelOrder: id => {
+    const o = orders.find(x => x.n === Number(id)); if (!o) return;
+    const html = `<!doctype html><html dir="rtl"><meta charset="utf-8"><title>ملصق ${o.n}</title><style>@page{size:100mm 150mm;margin:4mm}body{font:18px Tahoma,sans-serif;margin:0}h1{font-size:30px;margin:0 0 6px;text-align:center}p{margin:6px 0}.b{border:2px solid #000;padding:8px;margin-top:8px;text-align:center;font-size:26px;font-weight:bold}</style>
+      <h1>#${o.n}</h1><p><b>${esc(o.name)}</b></p><p dir="ltr" style="text-align:right;font-size:24px">${esc(o.phone)}</p><p>${esc(o.place)}</p><p>${esc(o.address).replace(/\n/g, '<br>')}</p><div class="b">المبلغ: ${money(sum(o) + Number(o.fee))}</div><p style="text-align:center;font-size:14px">عطور أحمد المركزة</p>`;
+    const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0;left:-9px'; document.body.append(f); f.srcdoc = html;
+    f.onload = () => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); };
+  },
   thPick: i => { const x = THEMES[Number(i)]; if (!x) return; themePrev = { bg: x[1], card: x[2], main: x[3], head: x[4], text: x[5] }; applyTheme(); const p = document.querySelector('[data-th]'); THKEYS.forEach(k => { const e = document.querySelector('[data-th="' + k + '"]'); if (e) e.value = themePrev[k]; }); toast('تجربة: ' + x[0] + ' (لم تُحفظ بعد)'); },
   thSave: async () => { const t = { ...(themePrev || catalog.settings.theme || {}) }; const ok = await save(c => { c.settings = { ...c.settings, theme: t }; }, 'تم حفظ ألوان المتجر'); if (ok) themePrev = null; },
   thReset: async () => { const ok = await save(c => { const { theme, ...rest } = c.settings; c.settings = rest; }, 'تمت إعادة الألوان الأصلية'); if (ok) { themePrev = null; applyTheme(); } },
@@ -1712,6 +1865,8 @@ view.addEventListener('click', e => {
 view.addEventListener('input', e => {
   const el = e.target;
   if (el.id === 'code') ui.codeInput = el.value;
+  if (el.id === 'rt') tracking.rt = el.value;
+  if (el.id === 'rn') tracking.rn = el.value;
   if (el.dataset.th) { themePrev = { ...(themePrev || catalog.settings.theme || {}) }; themePrev[el.dataset.th] = el.value; applyTheme(); }
   if (el.dataset.field) { form[el.dataset.field] = el.value; ui.error = ''; }
   if (el.dataset.o) ui.edit[el.dataset.o] = el.value;
@@ -1771,8 +1926,18 @@ view.addEventListener('submit', async e => {
   }
   if (f.id === 'reviews') {
     const list = data.reviews.split('\n').map(l => l.split('|')).filter(a => a.length >= 2 && a[0].trim() && a.slice(1).join('|').trim())
-      .slice(0, 12).map(a => ({ n: a[0].trim().slice(0, 40), t: a.slice(1).join('|').trim().slice(0, 200) }));
+      .slice(0, 12).map(a => { const t = a.slice(1).join('|').trim().slice(0, 200), old = (catalog.settings.reviews || []).find(r => r.t === t); return { n: a[0].trim().slice(0, 40), t, ...(old?.s ? { s: old.s } : {}) }; });
     save(c => { c.settings = { ...c.settings, reviews: list }; }, list.length ? 'تم حفظ ' + list.length + ' رأي' : 'تم إخفاء قسم الآراء');
+  }
+  if (f.id === 'season') {
+    if (data.on && (!data.from || !data.to || data.from > data.to)) return toast('اختر تاريخ بداية ونهاية صحيحين.', true);
+    return save(c => { c.settings = { ...c.settings, season: { name: String(data.name || '').trim().slice(0, 40), from: data.from || '', to: data.to || '', preset: Number(data.preset) || 0, notice: String(data.notice || '').trim().slice(0, 150), on: !!data.on } }; }, data.on ? 'تم حفظ الموسم' : 'تم حفظ الموسم (غير مفعّل)');
+  }
+  if (f.id === 'bulk') {
+    const have = new Set(catalog.products.filter(p => p.s === data.s).map(p => nz(p.n))), out = [];
+    String(data.names || '').split(/[\n،,؛;]+/).map(x => x.replace(/\s+/g, ' ').trim().slice(0, 80)).filter(Boolean).slice(0, 300).forEach(n => { const k = nz(n); if (!have.has(k)) { have.add(k); out.push(n); } });
+    if (!out.length) return toast('لا توجد أسماء جديدة (الموجود لا يُكرَّر).', true);
+    return save(c => { out.forEach(n => c.products.push({ id: 'p' + uid(), n, s: data.s })); }, 'تمت إضافة ' + out.length + ' عطر');
   }
   if (f.id === 'pick') {
     const v = data.pick.trim(), p = catalog.products.find(x => section(x.s) && x.n + ' | ' + section(x.s).name === v);
@@ -1784,7 +1949,7 @@ view.addEventListener('submit', async e => {
   if (f.id === 'settings') {
     const maps = [data.map1, data.map2].map(x => String(x || '').trim());
     if (maps.some(m => m && !/^https:\/\/\S{6,400}$/.test(m))) return toast('رابط الخريطة يجب أن يبدأ بـ https', true);
-    save(c => { c.settings = { ...c.settings, sort: data.sort === 'manual' ? 'manual' : 'alpha', addr1: String(data.addr1).trim().slice(0, 150), addr2: String(data.addr2).trim().slice(0, 150), map1: maps[0], map2: maps[1], freeFrom: Number(data.freeFrom) || 0, insideFee: Number(data.insideFee), outsideFee: Number(data.outsideFee), whatsapp: data.whatsapp, whatsapp2: data.whatsapp2 }; }, 'تم حفظ الإعدادات');
+    save(c => { c.settings = { ...c.settings, sort: data.sort === 'manual' ? 'manual' : 'alpha', addr1: String(data.addr1).trim().slice(0, 150), addr2: String(data.addr2).trim().slice(0, 150), map1: maps[0], map2: maps[1], freeFrom: Number(data.freeFrom) || 0, bundle: { n: Math.max(0, Math.min(10, Number(data.bn) || 0)), pct: Math.max(0, Math.min(50, Number(data.bp) || 0)) }, lowQ: Math.max(0, Number(data.lowQ) || 0), insideFee: Number(data.insideFee), outsideFee: Number(data.outsideFee), whatsapp: data.whatsapp, whatsapp2: data.whatsapp2 }; }, 'تم حفظ الإعدادات');
   }
 });
 window.addEventListener('hashchange', () => { ui.error = ''; ui.confirm = ''; if (location.hash !== '#cart') ui.done = null; render(); scrollTo(0, 0); });
