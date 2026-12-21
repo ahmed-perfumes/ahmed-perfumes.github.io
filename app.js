@@ -225,10 +225,10 @@ function tiersBar() {
   const top = [pill('', 'الكل'), ...(has('nw') ? [pill('__new', '🆕 جديد الأسبوع')] : []), ...(has('hot') ? [pill('__hot', '⭐ الأكثر طلباً')] : []),
     `<button class="${ui.favOnly ? 'primary' : ''}" data-act="favOnly" aria-pressed="${ui.favOnly}">❤️ المفضلة${favs.length ? ' (' + favs.length + ')' : ''}</button>`,
     ...(ui.favOnly && favs.length ? ['<button class="gold" data-act="shareFav">📤 شارك مفضلتي</button>'] : [])].join('');
-  const kind = x => /سوبر/.test(x.name) ? 'super' : /vip/i.test(x.name) ? 'vip' : 'basic', tag = { super: 'VIP سوبر', vip: 'VIP', basic: 'عادي' };
+  const kind = x => /سوبر/.test(x.name) ? 'super' : /vip/i.test(x.name) ? 'vip' : 'basic', tag = { super: 'VIP سوبر', vip: 'VIP', basic: '' };
   const bucket = x => x.size <= 40 ? 'a' : x.size <= 65 ? 'b' : 'c' + x.size, label = k => k === 'a' ? 'عطور 30 مل' : k === 'b' ? 'عطور 50 إلى 60 مل' : 'عطور ' + k.slice(1) + ' مل';
   const groups = {}; catalog.sections.forEach(x => (groups[bucket(x)] ||= []).push(x));
-  const body = Object.keys(groups).sort().map(k => `<div class="tgroup"><div class="tg-title">${label(k)}</div><div class="tgrid">${groups[k].map(x => `<button class="tcard t-${kind(x)}${ui.tier === x.id ? ' on' : ''}" data-act="tier" data-id="${esc(x.id)}" aria-pressed="${ui.tier === x.id}"><small>${tag[kind(x)]}</small><b>${money(x.price)}</b><span>${esc(x.size)} مل</span></button>`).join('')}</div></div>`).join('');
+  const body = Object.keys(groups).sort().map(k => `<div class="tgroup"><div class="tg-title">${label(k)}</div><div class="tgrid">${groups[k].map(x => `<button class="tcard t-${kind(x)}${ui.tier === x.id ? ' on' : ''}" data-act="tier" data-id="${esc(x.id)}" aria-pressed="${ui.tier === x.id}">${tag[kind(x)] ? `<small>${tag[kind(x)]}</small>` : ''}<b>${money(x.price)}</b><span>${esc(x.size)} مل</span></button>`).join('')}</div></div>`).join('');
   return `<div class="pills">${top}</div>${body}`;
 }
 function shopPage() {
