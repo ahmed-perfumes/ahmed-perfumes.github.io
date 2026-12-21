@@ -1464,6 +1464,59 @@ function backupRemind() {
   if (days !== null && days < 7) return `<p class="muted">💾 آخر نسخة احتياطية من هذا الجهاز: قبل ${days ? days + ' يوم' : 'اليوم'}.</p>`;
   return `<section class="panel"><h2>💾 تذكير النسخة الاحتياطية</h2><p>${days === null ? 'لم تأخذ نسخة احتياطية من هذا الجهاز بعد.' : 'مضى ' + days + ' يوماً على آخر نسخة احتياطية.'} النسخة تحفظ العطور والأقسام والإعدادات ولا تحتوي بيانات الزبائن.</p><button class="primary" data-act="backup">⬇️ نزّل نسخة الآن</button></section>`;
 }
+let priceBlob = null, priceUrl = '';
+async function priceImage(dark) {
+  const W = 1080, P = 60, CW = (W - 2 * P - 24) / 2, CH = 170, G = 24;
+  const kind = x => /سوبر/.test(x.name) ? 'super' : /vip/i.test(x.name) ? 'vip' : 'basic', tag = { super: 'VIP سوبر', vip: 'VIP', basic: '' };
+  const bucket = x => x.size <= 40 ? 'a' : x.size <= 65 ? 'b' : 'c' + x.size, label = k => k === 'a' ? 'عطور 30 مل' : k === 'b' ? 'عطور 50 إلى 60 مل' : 'عطور ' + k.slice(1) + ' مل';
+  const groups = {}; catalog.sections.forEach(x => (groups[bucket(x)] ||= []).push(x));
+  const keys = Object.keys(groups).sort(), st = catalog.settings;
+  const rowsOf = n => Math.ceil(n / 2);
+  const bodyH = keys.reduce((t, k) => t + 90 + rowsOf(groups[k].length) * (CH + G) + 20, 0);
+  const H = 400 + bodyH + 330, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  const C = dark ? { bg: '#14110F', bg2: '#1F1A15', text: '#F3E9D7', mute: '#B9AE9C', gold: '#D4A64A', line: '#4A3A22' } : { bg: '#FBF6EE', bg2: '#F3E9D7', text: '#2B1D12', mute: '#6B5966', gold: '#96691F', line: '#D8C39A' };
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, C.bg); g.addColorStop(1, C.bg2); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  const rr = (a, b, w, h, r) => { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); };
+  const T = (t, a, b, size, color, weight = 700) => { x.font = `${weight} ${size}px Tahoma, "Noto Sans Arabic", sans-serif`; x.fillStyle = color; x.textAlign = 'center'; x.direction = 'rtl'; x.textBaseline = 'middle'; x.fillText(t, a, b); };
+  // الرأس
+  x.fillStyle = C.gold; x.fillRect(0, 0, W, 14);
+  try { const im = new Image(); im.src = 'icon-512.png'; await new Promise((ok, no) => { im.onload = ok; im.onerror = no; }); x.save(); rr(W / 2 - 90, 50, 180, 180, 36); x.clip(); x.drawImage(im, W / 2 - 90, 50, 180, 180); x.restore(); } catch (e) { /* بدون شعار */ }
+  T('عطور أحمد المركزة', W / 2, 285, 68, C.text, 800);
+  T('قائمة الأسعار', W / 2, 350, 38, C.gold, 700);
+  let y = 400;
+  keys.forEach(k => {
+    T(label(k), W / 2, y + 36, 44, C.text, 800); x.fillStyle = C.line; x.fillRect(P, y + 36, 150, 2); x.fillRect(W - P - 150, y + 36, 150, 2); y += 90;
+    const list = groups[k];
+    list.forEach((sec, i) => {
+      const last = i === list.length - 1 && list.length % 2 === 1, w = last ? W - 2 * P : CW, col = i % 2, a = last ? P : (col === 0 ? W - P - CW : P), b = y + Math.floor(i / 2) * (CH + G), kd = kind(sec);
+      rr(a, b, w, CH, 30);
+      if (kd === 'vip') { const gr = x.createLinearGradient(a, b, a + w, b + CH); gr.addColorStop(0, '#F6E4AE'); gr.addColorStop(1, '#C9962D'); x.fillStyle = gr; }
+      else if (kd === 'super') { const gr = x.createLinearGradient(a, b, a + w, b + CH); gr.addColorStop(0, '#3B2A1A'); gr.addColorStop(1, '#120A0B'); x.fillStyle = gr; }
+      else x.fillStyle = dark ? '#251F19' : '#FFFDF9';
+      x.fill(); x.lineWidth = 3; x.strokeStyle = kd === 'basic' ? C.line : '#B8893B'; x.stroke();
+      const fg = kd === 'super' ? '#F6E4AE' : kd === 'vip' ? '#2B1D12' : C.text;
+      if (tag[kd]) T(tag[kd], a + w / 2, b + 38, 30, fg, 700);
+      T(money(sec.price), a + w / 2, b + (tag[kd] ? 92 : 76), 54, fg, 800);
+      T(sec.size + ' مل', a + w / 2, b + CH - 30, 28, fg, 500);
+    });
+    y += rowsOf(list.length) * (CH + G) + 20;
+  });
+  // الذيل
+  const num = n => { const d = String(n || '').replace(/\D/g, ''); return d.startsWith('964') ? '0' + d.slice(3) : d; };
+  rr(P, y + 10, W - 2 * P, 230, 30); x.fillStyle = dark ? '#251F19' : '#FFFFFF'; x.fill(); x.lineWidth = 2; x.strokeStyle = C.line; x.stroke();
+  T('🚚 التوصيل: داخل بلد ' + money(st.insideFee) + ' · المحافظات ' + money(st.outsideFee), W / 2, y + 60, 32, C.text, 700);
+  if (Number(st.freeFrom) > 0) T('توصيل مجاني للطلبات فوق ' + money(st.freeFrom), W / 2, y + 112, 30, C.gold, 700);
+  T('📞 ' + [num(st.whatsapp2), num(st.whatsapp)].filter(Boolean).join('  ·  '), W / 2, y + 170, 36, C.text, 800);
+  T(siteUrl().replace(/^https?:\/\//, '').replace(/\/$/, ''), W / 2, y + 215, 26, C.mute, 500);
+  T('جميع العطور مستوحاة من براندات عالمية، وليست البراند نفسه.', W / 2, y + 290, 24, C.mute, 500);
+  return new Promise(ok => c.toBlob(ok, 'image/png'));
+}
+function priceAdmin() {
+  return `<section class="panel"><h2>🖼️ قائمة الأسعار كصورة</h2>
+    <p class="muted">تصنع صورة أنيقة بأقسامك وأسعارك وأجور التوصيل وأرقامك، جاهزة لترسلها في واتساب أو تنشرها حالة.</p>
+    <div class="chips"><button class="primary" data-act="priceMake" data-id="l">☀️ نسخة فاتحة</button><button data-act="priceMake" data-id="d">🌙 نسخة داكنة</button></div>
+    <div id="pricebox" style="margin-top:10px"></div></section>`;
+}
 const lowLimit = () => { const v = catalog.settings.lowQ; return v == null ? 3 : Number(v) || 0; };
 function lowPanel() {
   const lim = lowLimit(); if (lim <= 0) return '';
@@ -1554,6 +1607,7 @@ function adminPage() {
       <datalist id="pickList">${catalog.products.filter(p => section(p.s)).map(p => `<option value="${esc(p.n + ' | ' + section(p.s).name)}">`).join('')}</datalist>
       <button class="primary">حفظ</button></form>
     ${refAdmin()}
+    ${priceAdmin()}
     ${themeAdmin()}
     ${seasonAdmin()}
     ${bulkAdmin()}
@@ -1611,6 +1665,19 @@ function render() {
 }
 
 const actions = {
+  priceMake: async id => {
+    const box = document.getElementById('pricebox'); if (!box) return; box.innerHTML = '<p class="muted">جارٍ إنشاء الصورة…</p>';
+    try {
+      priceBlob = await priceImage(id === 'd'); if (priceUrl) URL.revokeObjectURL(priceUrl); priceUrl = URL.createObjectURL(priceBlob);
+      box.innerHTML = `<img src="${priceUrl}" alt="قائمة الأسعار" style="width:100%;border-radius:14px;border:1px solid #0002"><div class="chips" style="margin-top:8px"><button class="primary" data-act="priceShare">📤 مشاركة</button><button data-act="priceSave">⬇️ حفظ في الهاتف</button></div>`;
+    } catch (e) { console.error(e); box.innerHTML = '<p class="muted">تعذّر إنشاء الصورة.</p>'; }
+  },
+  priceSave: () => { if (!priceBlob) return; const a = document.createElement('a'); a.href = priceUrl; a.download = 'اسعار-عطور-احمد.png'; document.body.append(a); a.click(); a.remove(); },
+  priceShare: async () => {
+    if (!priceBlob) return; const f = new File([priceBlob], 'اسعار-عطور-احمد.png', { type: 'image/png' });
+    try { if (navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f], title: 'قائمة أسعار عطور أحمد المركزة' }); return; } } catch (e) { if (e?.name === 'AbortError') return; }
+    actions.priceSave(); toast('تم حفظ الصورة، أرسلها من المعرض.');
+  },
   shareP: id => { const p = product(id); if (!p) return; shareOut(p.n, 'عطر ' + p.n + ' من عطور أحمد المركزة 🌹', siteUrl() + '#p/' + encodeURIComponent(id)); },
   shareFav: () => { const ids = favs.filter(usable); if (!ids.length) return toast('لا توجد عطور متوفرة في مفضلتك.', true); shareOut('عطوري المفضلة', 'هذه عطوري المفضلة من عطور أحمد المركزة 🌹', siteUrl() + '#f/' + ids.slice(0, 40).map(encodeURIComponent).join('.')); },
   shareRef: c => { const pct = Number(catalog.settings.refPct) || 0; shareOut('خصم من عطور أحمد المركزة', 'استخدم كود ' + c + ' في متجر عطور أحمد المركزة واحصل على خصم ' + pct + '% على طلبك 🌹', siteUrl()); },
