@@ -219,6 +219,18 @@ function shopList() {
     ${all.length ? '' : `<p class="muted center">${ui.favOnly ? 'لم تضف عطوراً للمفضلة بعد. اضغط 🤍 على أي عطر.' : 'لا يوجد عطر يطابق البحث.'}</p>`}
     ${all.length > ui.limit ? `<button class="more" data-act="more"><span class="more-ic" aria-hidden="true">✨</span><span>عرض المزيد من العطور</span><span class="more-n">${all.length - ui.limit}</span><span class="more-ar" aria-hidden="true">⌄</span></button>` : ''}`;
 }
+function tiersBar() {
+  const st = catalog.settings, has = k => catalog.products.some(p => p[k] && section(p.s));
+  const pill = (id, label, extra = '') => `<button class="${ui.tier === id ? 'primary' : ''}" data-act="tier" data-id="${id}" aria-pressed="${ui.tier === id}">${label}</button>`;
+  const top = [pill('', 'الكل'), ...(has('nw') ? [pill('__new', '🆕 جديد الأسبوع')] : []), ...(has('hot') ? [pill('__hot', '⭐ الأكثر طلباً')] : []),
+    `<button class="${ui.favOnly ? 'primary' : ''}" data-act="favOnly" aria-pressed="${ui.favOnly}">❤️ المفضلة${favs.length ? ' (' + favs.length + ')' : ''}</button>`,
+    ...(ui.favOnly && favs.length ? ['<button class="gold" data-act="shareFav">📤 شارك مفضلتي</button>'] : [])].join('');
+  const kind = x => /سوبر/.test(x.name) ? 'super' : /vip/i.test(x.name) ? 'vip' : 'basic', tag = { super: 'VIP سوبر', vip: 'VIP', basic: 'عادي' };
+  const bucket = x => x.size <= 40 ? 'a' : x.size <= 65 ? 'b' : 'c' + x.size, label = k => k === 'a' ? 'عطور 30 مل' : k === 'b' ? 'عطور 50 إلى 60 مل' : 'عطور ' + k.slice(1) + ' مل';
+  const groups = {}; catalog.sections.forEach(x => (groups[bucket(x)] ||= []).push(x));
+  const body = Object.keys(groups).sort().map(k => `<div class="tgroup"><div class="tg-title">${label(k)}</div><div class="tgrid">${groups[k].map(x => `<button class="tcard t-${kind(x)}${ui.tier === x.id ? ' on' : ''}" data-act="tier" data-id="${esc(x.id)}" aria-pressed="${ui.tier === x.id}"><small>${tag[kind(x)]}</small><b>${money(x.price)}</b><span>${esc(x.size)} مل</span></button>`).join('')}</div></div>`).join('');
+  return `<div class="pills">${top}</div>${body}`;
+}
 function shopPage() {
   const st = catalog.settings;
   const has = k => catalog.products.some(p => p[k] && section(p.s));
@@ -243,7 +255,7 @@ function shopPage() {
     ${installBox()}
     <button data-act="share">📤 شارك المتجر مع أصدقائك</button>
     <div class="row">${waButtons('واتساب', chat)}</div>
-    <div class="chips">${chips}${ui.favOnly && favs.length ? '<button class="gold" data-act="shareFav">📤 شارك مفضلتي</button>' : ''}<button class="${ui.favOnly ? 'primary' : ''}" data-act="favOnly" aria-pressed="${ui.favOnly}">❤️ المفضلة${favs.length ? ' (' + favs.length + ')' : ''}</button></div>
+    ${tiersBar()}
     <p class="muted center brandnote">ℹ️ جميع العطور مستوحاة من براندات عالمية، وليست البراند نفسه.</p>
     <div id="list">${shopList()}</div>
     ${branchesPanel()}
@@ -714,7 +726,7 @@ function applyTheme() {
   let css = '';
   if (ok(t.bg)) css += `body{background:${t.bg}!important}`;
   if (ok(t.card)) css += `.card,.panel{background:${t.card}!important}`;
-  if (ok(t.main)) css += `.primary{background:${t.main}!important;border-color:${t.main}!important;color:#fff!important}`;
+  if (ok(t.main)) css += `.tcard.on{outline-color:${t.main}!important}.primary{background:${t.main}!important;border-color:${t.main}!important;color:#fff!important}`;
   if (ok(t.head)) css += `header{background:${t.head}!important}`;
   if (ok(t.text)) css += `body{color:${t.text}!important}`;
   if (ok(t.bg) && lum(t.bg) < 0.4) css += `.muted{color:#B9B0A4!important}.accent{color:#E3B04B!important}.line{border-color:#ffffff22!important}#bnav{background:${ok(t.card) ? t.card : '#1F1A15'}!important;border-color:#ffffff22!important}#bnav a{color:#CFC6B8!important}#bnav a.on{color:#fff!important}#aibox{background:#FFFDF9!important;color:#2B1D12!important}#aibox .muted{color:#6B5966!important}`;
