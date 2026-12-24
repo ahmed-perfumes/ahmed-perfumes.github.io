@@ -267,8 +267,6 @@ function shopPage() {
     ${(() => { const d = product(st.pick); return d && !d.out && section(d.s) ? `<h2>🌟 عطر اليوم</h2><div class="pick">${card(d)}</div>` : ''; })()}
     ${(() => { const lc = store.get('lastCart'); return lc && Object.keys(lc).length && !Object.keys(cart).length ? '<button class="gold" data-act="reorder">🔁 اطلب مثل المرة السابقة</button>' : ''; })()}
     <div class="row"><a class="btn gold grow" href="#blend">✨ اصنع خلطتك الخاصة</a><a class="btn grow" href="#track">تتبع طلبك</a></div>
-    <div class="row"><a class="btn grow" href="#chat">💬 خدمة العملاء (دردشة)</a><a class="btn grow" href="#help">🎬 فيديوهات تعليمية</a></div>
-    <button class="gold" data-act="goBranches">📍 زيارة فروعنا</button>
     ${pushBox()}
     ${installBox()}
     <button data-act="share">📤 شارك المتجر مع أصدقائك</button>
@@ -276,6 +274,8 @@ function shopPage() {
     ${tiersBar()}
     <p class="muted center brandnote">ℹ️ جميع العطور مستوحاة من براندات عالمية، وليست البراند نفسه.</p>
     <div id="list">${shopList()}</div>
+    <div class="row"><a class="btn grow" href="#chat">💬 خدمة العملاء (دردشة)</a><a class="btn grow" href="#help">🎬 فيديوهات تعليمية</a></div>
+    <button class="gold" data-act="goBranches">📍 زيارة فروعنا</button>
     ${branchesPanel()}
     ${DEMO ? '' : `<form class="panel" id="idea"><h2>💡 اطرح فكرتك لتطوير المتجر</h2><div class="muted">فكرة أو اقتراح أو عطر تتمنى أن نوفره؟ نقرأ كل الأفكار.</div>
       <input name="name" maxlength="60" placeholder="اسمك (اختياري)" value="${esc(form.name || '')}">
