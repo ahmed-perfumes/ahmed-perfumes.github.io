@@ -1285,7 +1285,7 @@ const FAQ = st => [
   ['كم أجور التوصيل؟', 'داخل بلد ' + money(st.insideFee) + '، وباقي المناطق والمحافظات ' + money(st.outsideFee) + '.'],
   ['كيف الدفع؟', 'الدفع نقداً عند الاستلام.'],
   ['هل أستطيع التعديل أو الإلغاء؟', 'نعم، تواصل معنا على واتساب برقم طلبك قبل خروج الطلب للتوصيل.']];
-const faqList = st => st.faq ?? FAQ(st);
+const faqList = st => (st.faq ?? FAQ(st)).map(x => Array.isArray(x) ? x : [x.q, x.a]);
 const intl = ph => { let d = String(ph).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g, ''); if (d.startsWith('0')) d = '964' + d.slice(1); return d; };
 let custs = null;
 async function loadCusts() {
@@ -2091,7 +2091,7 @@ view.addEventListener('submit', async e => {
   }
   if (f.id === 'faq') {
     const list = data.faq.split('\n').map(l => l.split('|')).filter(a => a.length >= 2 && a[0].trim() && a.slice(1).join('|').trim())
-      .slice(0, 15).map(a => [a[0].trim().slice(0, 100), a.slice(1).join('|').trim().slice(0, 300)]);
+      .slice(0, 15).map(a => ({ q: a[0].trim().slice(0, 100), a: a.slice(1).join('|').trim().slice(0, 300) }));
     save(c => { c.settings = { ...c.settings, faq: list }; }, list.length ? 'تم حفظ الأسئلة' : 'تم إخفاء الأسئلة');
   }
   if (f.id === 'reviews') {
