@@ -176,3 +176,16 @@ body.hasnav.hascart{padding-bottom:150px}
 .tcard.t-vip{background:linear-gradient(135deg,#F6E4AE,#C9962D);border-color:#B8893B}
 .tcard.t-super{background:linear-gradient(135deg,#3B2A1A,#120A0B);border-color:#B8893B;color:#F6E4AE}
 .tcard.on{outline:3px solid #96691F;outline-offset:2px;transform:translateY(-2px);box-shadow:0 8px 18px #0003}
+/* خيارات الحجم والسعر في صفحة العطر */
+.vopt{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;border:1.5px solid #E8DAC0;background:#FFFDF9;color:#2B1D12;margin:10px 0;text-align:right}
+.vopt .vi{flex:1;display:flex;flex-direction:column;gap:1px}
+.vopt small{font-size:12px;font-weight:700;letter-spacing:.4px;opacity:.85}
+.vopt .pr{font-size:21px}
+.vopt .vi span{font-size:13px;opacity:.8}
+.vopt.t-vip{background:linear-gradient(135deg,#F6E4AE,#C9962D);border-color:#B8893B}
+.vopt.t-super{background:linear-gradient(135deg,#3B2A1A,#120A0B);border-color:#B8893B;color:#F6E4AE}
+.vopt.vout{opacity:.55}
+.vq{display:flex;align-items:center;gap:8px}
+.vb{background:#2B1D12;color:#fff;border:0;border-radius:12px;min-height:44px;padding:0 16px;font-weight:700;font-size:15px}
+.vb:disabled{opacity:.5}
+.vopt.t-super .vb{background:#C9962D;color:#120A0B}

@@ -202,7 +202,22 @@ function changeQty(id, d) {
 }
 
 // ---------- صفحة المتجر ----------
-const card = p => {
+const NK = new WeakMap(), nkey = p => { let k = NK.get(p); if (k === undefined) { k = nz(p.n); NK.set(p, k); } return k; };
+let GM = null, GMp = null, GMn = -1;
+const groupOf = p => {
+  if (GMp !== catalog.products || GMn !== catalog.products.length) { GMp = catalog.products; GMn = GMp.length; GM = new Map(); GMp.forEach(x => { if (!section(x.s)) return; const k = nkey(x); (GM.get(k) || GM.set(k, []).get(k)).push(x); }); }
+  return [...(GM.get(nkey(p)) || [])].sort((a, b) => section(a.s).size - section(b.s).size || section(a.s).price - section(b.s).price);
+};
+const dedupe = list => { const seen = new Set(); return list.filter(p => { const k = nkey(p); if (seen.has(k)) return false; seen.add(k); return true; }); };
+const card = p => { const g = groupOf(p); return g.length > 1 ? cardGroup(g) : cardOne(g[0] || p); };
+function cardGroup(g) {
+  const lead = g.find(x => favs.includes(x.id)) || g.find(x => x.img) || g[0], av = g.filter(x => !x.out), pr = (av.length ? av : g).map(x => section(x.s).price), lo = Math.min(...pr), hi = Math.max(...pr);
+  const inCart = g.reduce((t, x) => t + (cart[x.id] || 0), 0), insp = g.find(x => x.insp), ing = g.find(x => x.ing);
+  return `<article class="card"><button class="heart" data-act="fav" data-id="${esc(lead.id)}" aria-label="المفضلة" aria-pressed="${favs.includes(lead.id)}">${favs.includes(lead.id) ? '❤️' : '🤍'}</button><a href="#p/${esc(lead.id)}" style="display:block"><img src="${esc(photo(lead))}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='bottle.jpg'"></a><h3><a href="#p/${esc(lead.id)}" style="color:inherit;text-decoration:none">${g.some(x => x.hot) ? '⭐ ' : ''}${esc(lead.n)}</a></h3>${ing ? `<button class="link" data-act="ing" data-id="${esc(ing.id)}">🧪 مكونات العطر</button>` : ''}${insp ? `<div class="insp">مستوحى من ${esc(insp.insp)}</div>` : ''}
+    <div class="muted">${g.length} خيارات للحجم والسعر</div><div><b>${lo === hi ? money(lo) : 'من ' + money(lo)}</b></div>${inCart ? `<div class="accent">🛒 ${inCart} في السلة</div>` : ''}
+    ${av.length ? `<a class="btn primary" href="#p/${esc(lead.id)}">اختر الحجم والسعر</a>` : '<button class="primary" disabled>غير متوفر</button>'}</article>`;
+}
+const cardOne = p => {
   const s = section(p.s);
   return `<article class="card"><button class="heart" data-act="fav" data-id="${esc(p.id)}" aria-label="المفضلة" aria-pressed="${favs.includes(p.id)}">${favs.includes(p.id) ? '❤️' : '🤍'}</button><a href="#p/${esc(p.id)}" style="display:block"><img src="${esc(photo(p))}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='bottle.jpg'"></a><h3><a href="#p/${esc(p.id)}" style="color:inherit;text-decoration:none">${p.hot ? '⭐ ' : ''}${esc(p.n)}</a></h3>${p.ing ? `<button class="link" data-act="ing" data-id="${esc(p.id)}">🧪 مكونات العطر</button>` : ''}${p.insp ? `<div class="insp">مستوحى من ${esc(p.insp)}</div>` : ''}
     <div class="accent">${esc(s.name)}</div><div class="muted">${esc(s.size)} مل · <b>${money(s.price)}</b></div>${!p.out && p.q != null && p.q <= 3 ? `<div class="accent">بقي ${p.q} فقط</div>` : ''}
@@ -211,9 +226,9 @@ const card = p => {
 };
 function shopList() {
   const q = ui.q.trim().toLowerCase();
-  const all = ordered(catalog.products).filter(p => (!ui.tier || (ui.tier === '__new' ? p.nw : ui.tier === '__hot' ? p.hot : p.s === ui.tier)) && (!ui.favOnly || favs.includes(p.id)) && pmatch(p, q) && section(p.s));
-  const hot = !ui.tier && !q && !ui.favOnly ? catalog.products.filter(p => p.hot && !p.out && section(p.s)) : [];
-  const nw = !ui.tier && !q && !ui.favOnly ? catalog.products.filter(p => p.nw && !p.out && section(p.s)) : [];
+  const all = dedupe(ordered(catalog.products).filter(p => (!ui.tier || (ui.tier === '__new' ? p.nw : ui.tier === '__hot' ? p.hot : p.s === ui.tier)) && (!ui.favOnly || favs.includes(p.id)) && pmatch(p, q) && section(p.s)));
+  const hot = !ui.tier && !q && !ui.favOnly ? dedupe(catalog.products.filter(p => p.hot && !p.out && section(p.s))) : [];
+  const nw = !ui.tier && !q && !ui.favOnly ? dedupe(catalog.products.filter(p => p.nw && !p.out && section(p.s))) : [];
   return `${nw.length ? `<div class="rowh"><h2>🆕 وصلت حديثاً</h2><button class="all" data-act="tier" data-id="__new">عرض الكل</button></div><div class="hscroll">${nw.map(card).join('')}</div>` : ''}${hot.length ? `<div class="rowh"><h2>⭐ الأكثر طلباً</h2><button class="all" data-act="tier" data-id="__hot">عرض الكل</button></div><div class="hscroll">${hot.map(card).join('')}</div>` : ''}${nw.length || hot.length ? '<h2>كل العطور</h2>' : ''}
     <div class="grid">${all.slice(0, ui.limit).map(card).join('')}</div>
     ${all.length ? '' : `<p class="muted center">${ui.favOnly ? 'لم تضف عطوراً للمفضلة بعد. اضغط 🤍 على أي عطر.' : 'لا يوجد عطر يطابق البحث.'}</p>`}
@@ -225,11 +240,7 @@ function tiersBar() {
   const top = [pill('', 'الكل'), ...(has('nw') ? [pill('__new', '🆕 جديد الأسبوع')] : []), ...(has('hot') ? [pill('__hot', '⭐ الأكثر طلباً')] : []),
     `<button class="${ui.favOnly ? 'primary' : ''}" data-act="favOnly" aria-pressed="${ui.favOnly}">❤️ المفضلة${favs.length ? ' (' + favs.length + ')' : ''}</button>`,
     ...(ui.favOnly && favs.length ? ['<button class="gold" data-act="shareFav">📤 شارك مفضلتي</button>'] : [])].join('');
-  const kind = x => /سوبر/.test(x.name) ? 'super' : /vip/i.test(x.name) ? 'vip' : 'basic', tag = { super: 'VIP سوبر', vip: 'VIP', basic: '' };
-  const bucket = x => x.size <= 40 ? 'a' : x.size <= 65 ? 'b' : 'c' + x.size, label = k => k === 'a' ? 'عطور 30 مل' : k === 'b' ? 'عطور 50 إلى 60 مل' : 'عطور ' + k.slice(1) + ' مل';
-  const groups = {}; catalog.sections.forEach(x => (groups[bucket(x)] ||= []).push(x));
-  const body = Object.keys(groups).sort().map(k => `<div class="tgroup"><div class="tg-title">${label(k)}</div><div class="tgrid">${groups[k].map(x => `<button class="tcard t-${kind(x)}${ui.tier === x.id ? ' on' : ''}" data-act="tier" data-id="${esc(x.id)}" aria-pressed="${ui.tier === x.id}">${tag[kind(x)] ? `<small>${tag[kind(x)]}</small>` : ''}<b>${money(x.price)}</b><span>${esc(x.size)} مل</span></button>`).join('')}</div></div>`).join('');
-  return `<div class="pills">${top}</div>${body}`;
+  return `<div class="pills">${top}</div>`;
 }
 function shopPage() {
   const st = catalog.settings;
@@ -238,7 +249,6 @@ function shopPage() {
     `<button class="${ui.tier === s.id ? 'primary' : ''}" data-act="tier" data-id="${esc(s.id)}" aria-pressed="${ui.tier === s.id}">${esc(s.name)}</button>`).join('');
   return `<div class="qrow"><div class="qwrap"><input type="search" id="q" aria-label="ابحث باسم العطر" placeholder="ابحث باسم عطرك هنا…" value="${esc(ui.q)}">${SR ? '<button type="button" class="mic" data-act="voice" aria-label="تحدّث للبحث">🎤</button>' : ''}</div><button type="button" class="qgo" data-act="goSearch" aria-label="بحث">🔍</button></div>
     <p class="muted center" id="vmsg" hidden></p>
-    <div class="hero"><img src="bottle.jpg" alt="قنينة عطور أحمد المركزة"></div>
     <div class="center"><h1>عطور مركزة تعبئة</h1><div class="accent">منذ 2003 · صلاح الدين، قضاء بلد</div>
     <div class="muted">عطور تعبئة مستوحاة من أشهر البراندات العالمية، وخدمة خلط عطور مخصصة إلك حتى تطلع بريحتك الخاصة</div>
     <div class="muted">التوصيل داخل بلد ${money(st.insideFee)}، وباقي المناطق والمحافظات ${money(st.outsideFee)} · الدفع عند الاستلام</div></div>
@@ -1433,18 +1443,19 @@ function productPage() {
   const id = decodeURIComponent(location.hash.slice(3)), p = product(id);
   if (!p || !section(p.s)) return `<section class="panel center"><h1>لم نجد هذا العطر</h1><p class="muted">ربما حُذف أو تغيّر اسمه.</p><a class="btn primary" href="#">تصفّح العطور</a></section>`;
   const key = nz(p.n), group = catalog.products.filter(x => nz(x.n) === key && section(x.s)).sort((a, b) => section(a.s).size - section(b.s).size || section(a.s).price - section(b.s).price);
-  const lead = group.find(x => x.img) || p, ing = group.find(x => x.ing);
-  const rows = group.map(x => { const s = section(x.s); return `<div class="row line"><div class="grow"><b>${esc(s.name)}</b><div class="muted">${esc(s.size)} مل · <b>${money(s.price)}</b>${x.out ? ' · غير متوفر' : ''}</div></div>${cart[x.id] && !x.out ? `<button data-act="sub" data-id="${esc(x.id)}" aria-label="إنقاص">−</button><b>🛒 ${cart[x.id]}</b><button class="primary" data-act="add" data-id="${esc(x.id)}" aria-label="زيادة">+</button>` : `<button class="primary" data-act="add" data-id="${esc(x.id)}"${x.out ? ' disabled' : ''}>${x.out ? 'غير متوفر' : 'أضف إلى السلة'}</button>`}</div>`; }).join('');
+  const lead = group.find(x => x.img) || group[0] || p, ing = group.find(x => x.ing), kind = x => /سوبر/.test(x.name) ? 'super' : /vip/i.test(x.name) ? 'vip' : 'basic', tg = { super: 'VIP سوبر', vip: 'VIP', basic: '' };
+  const rows = group.map(x => { const sc = section(x.s), k = kind(x); return `<div class="vopt t-${k}${x.out ? ' vout' : ''}"><div class="vi">${tg[k] ? `<small>${tg[k]}</small>` : ''}<b class="pr">${money(sc.price)}</b><span>${esc(sc.size)} مل${x.out ? ' · غير متوفر' : ''}</span></div>${cart[x.id] && !x.out ? `<div class="vq"><button class="vb" data-act="sub" data-id="${esc(x.id)}" aria-label="إنقاص">−</button><b>${cart[x.id]}</b><button class="vb" data-act="add" data-id="${esc(x.id)}" aria-label="زيادة">+</button></div>` : `<button class="vb" data-act="add" data-id="${esc(x.id)}"${x.out ? ' disabled' : ''}>${x.out ? 'غير متوفر' : 'أضف للسلة'}</button>`}</div>`; }).join('');
   return `<section class="panel center"><div style="text-align:right"><a href="#">← كل العطور</a></div>
     <img src="${esc(photo(lead))}" alt="" style="max-height:240px;width:auto;max-width:70%;object-fit:contain;margin:8px auto;display:block" onerror="this.onerror=null;this.src='bottle.jpg'">
     <h1>${group.some(x => x.hot) ? '⭐ ' : ''}${esc(p.n)}</h1>
     ${group.find(x => x.insp) ? `<div class="insp">مستوحى من ${esc(group.find(x => x.insp).insp)}</div>` : ''}
     ${ing ? `<button class="link" data-act="ing" data-id="${esc(ing.id)}">🧪 مكونات العطر</button>` : ''}
+    <h2 style="margin:14px 0 4px;text-align:right">اختر الحجم والسعر</h2>
     <div style="text-align:right">${rows}</div>
     <div class="row"><button class="gold grow" data-act="shareP" data-id="${esc(p.id)}">📤 شارك هذا العطر</button><a class="btn grow" href="#cart">🛒 السلة</a></div></section>`;
 }
 function sharedPage() {
-  const ids = location.hash.slice(3).split('.').map(decodeURIComponent).filter(Boolean).slice(0, 40), list = ids.map(product).filter(x => x && section(x.s));
+  const ids = location.hash.slice(3).split('.').map(decodeURIComponent).filter(Boolean).slice(0, 40), list = dedupe(ids.map(product).filter(x => x && section(x.s)));
   return `<section class="panel center"><div style="text-align:right"><a href="#">← المتجر</a></div><h1>🎁 عطور مختارة لك</h1>${list.length ? `<button class="primary" data-act="addShared">أضف الكل إلى السلة</button>` : '<p class="muted">لم نجد عطوراً في هذه القائمة.</p>'}</section><div class="grid">${list.map(card).join('')}</div>`;
 }
 const refCodeOf = o => { const m = String(o.code || '').match(/AH[0-9A-Z]{5}/); return m && refOk(m[0]) ? m[0] : ''; };
