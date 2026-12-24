@@ -120,6 +120,8 @@ async function save(change, message) {
         const snap = await tx.get(fb.ref);
         const next = snap.exists() ? snap.data() : clone(seed);
         change(next);
+        const bytes = new Blob([JSON.stringify(next)]).size;
+        if (bytes > 1040000) { const er = new Error('catalog too large: ' + bytes); er.code = 'too-large'; er.bytes = bytes; throw er; }
         tx.set(fb.ref, next);
       });
     }
@@ -129,7 +131,13 @@ async function save(change, message) {
     return true;
   } catch (e) {
     console.error(e);
-    toast('لم يُحفظ التعديل. تأكد من الإنترنت وصلاحية الحساب.', true);
+    const c = e?.code || '', m = String(e?.message || '');
+    const why = c === 'too-large' || c === 'invalid-argument' || /exceeds|too large|size/i.test(m)
+      ? '⚠️ حجم بيانات المتجر وصل الحد الأقصى' + (e.bytes ? ' (' + Math.round(e.bytes / 1024) + ' ك.ب من 1024)' : '') + '. اضغط «🗜️ ضغط صور العطور» في الإدارة، أو احذف بعض الصور أو العطور غير اللازمة.'
+      : c === 'permission-denied' || c === 'unauthenticated' ? 'انتهت صلاحية الدخول أو الحساب ليس حساب الإدارة. اضغط «خروج» ثم سجّل الدخول من جديد.'
+      : c === 'unavailable' || c === 'deadline-exceeded' || !navigator.onLine ? 'لا يوجد اتصال بالإنترنت، أعد المحاولة.'
+      : 'لم يُحفظ التعديل' + (c ? ' (رمز: ' + c + ')' : '') + '. أرسل لي هذا الرمز.';
+    toast(why, true);
     return false;
   }
 }
