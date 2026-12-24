@@ -1592,7 +1592,8 @@ function productPage() {
     ${ing ? `<button class="link" data-act="ing" data-id="${esc(ing.id)}">🧪 مكونات العطر</button>` : ''}
     <h2 style="margin:14px 0 4px;text-align:right">اختر الحجم والسعر</h2>
     <div style="text-align:right">${rows}</div>
-    <div class="row"><button class="gold grow" data-act="shareP" data-id="${esc(p.id)}">📤 شارك هذا العطر</button><a class="btn grow" href="#cart">🛒 السلة</a></div></section>`;
+    <div class="row"><button class="gold grow" data-act="shareP" data-id="${esc(p.id)}">📤 شارك هذا العطر</button><a class="btn grow" href="#cart">🛒 السلة</a></div>
+    <a class="btn primary" style="display:flex;margin-top:10px" href="#">🔎 اختر عطراً آخر لمتابعة الإضافة إلى السلة</a></section>`;
 }
 function sharedPage() {
   const ids = location.hash.slice(3).split('.').map(decodeURIComponent).filter(Boolean).slice(0, 40), list = dedupe(ids.map(product).filter(x => x && section(x.s)));
