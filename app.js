@@ -768,7 +768,7 @@ const AI_COLORS = [['ازرق فاتح', '#CFE8FF'], ['ازرق', '#BBDEFB'], ['
 const aiLog = Array.isArray(store.get('ailog')) ? store.get('ailog').slice(-50) : [];
 const aiSave = () => store.set('ailog', aiLog.slice(-50));
 const aiNum = t => { let m = t.match(/(\d+)\s*(?:الف|الاف)/); if (m) return Number(m[1]) * 1000; if (/الفين/.test(t)) return 2000; if (/(^| )الف( |$)/.test(t)) return 1000; m = t.match(/\d[\d,]*/); return m ? Number(m[0].replace(/,/g, '')) : null; };
-const AI_HELP = 'يفهم صيغاً كثيرة وباللهجة العراقية أيضاً، ومنها أسئلة: «كم طلب جديد؟» · «كم مبيعات اليوم؟» · «شكد عطر غير متوفر؟» · «كم ثبّت التطبيق؟» · «ما أكثر عطر مبيعاً؟» · «شنو حالة المتجر؟» · «شكد التوصيل؟». وأوامر: «أضف عطر اسمه إلى قسم 30 مل 5 آلاف» · «أضف عطور إلى قسم 5 آلاف: فهرنهايت، سيجار» · «كرر عطور 30 مل في 60 مل» · «عدّل سعر عطر X إلى 10000» · «عدّل سعر قسم 5 آلاف إلى 6000» · «انقل عطر X إلى قسم VIP 30 مل 10 آلاف» · «خلي عطر X كمية 20» · «خلي كل عطور قسم 5 آلاف كمية 50» · «اظهر العطور التي بلا صورة مكونات». «احذف العطور المكررة» (يطلب تأكيداً) · «روح للصفحة الرئيسية» · «اجعل عطر X عطر اليوم» · «الدوام من 10 صباحاً إلى 11 مساءً» · «ما حالة الطلب 1005» · «اجعل الطلب 1005 مشحون» · «أضف كود خصم SAVE10 بنسبة 10» · «اعرض العطور غير المتوفرة». وأوامر أخرى: ' + 'أمثلة: «غيّر لون الخلفية إلى أخضر فاتح» · «لون البطاقات وردي» · «ارجع الألوان الأصلية» · «أغلق المتجر» / «افتح المتجر» · «أجور التوصيل داخل بلد 3000» · «أجور التوصيل للمحافظات 5000» · «توصيل مجاني من 50000» · «انشر إعلان: خصم 10%» · «احذف الإعلان» · «فعّل الإعلان 2» · «أوقف الإعلان 1» · «عطر X جديد الأسبوع» · «عطر X غير متوفر» · «عطر X من الأكثر طلباً» · «ابدأ أسبوعاً جديداً» · «حدّث الأكثر طلباً».';
+const AI_HELP = 'يفهم صيغاً كثيرة وباللهجة العراقية أيضاً، ومنها أسئلة: «كم طلب جديد؟» · «كم مبيعات اليوم؟» · «شكد عطر غير متوفر؟» · «كم ثبّت التطبيق؟» · «ما أكثر عطر مبيعاً؟» · «شنو حالة المتجر؟» · «شكد التوصيل؟». وأوامر: «أضف عطر اسمه إلى قسم 30 مل 5 آلاف» · «أضف عطور إلى قسم 5 آلاف: فهرنهايت، سيجار» · «كرر عطور 30 مل في 60 مل» · «عدّل سعر عطر X إلى 10000» · «عدّل سعر قسم 5 آلاف إلى 6000» · «انقل عطر X إلى قسم VIP 30 مل 10 آلاف» · «خلي عطر X كمية 20» · «خلي كل عطور قسم 5 آلاف كمية 50» · «اظهر العطور التي بلا صورة مكونات». «احذف العطور المكررة» (يطلب تأكيداً) · «روح للصفحة الرئيسية» · «اجعل عطر X عطر اليوم» · «الدوام من 10 صباحاً إلى 11 مساءً» · «ما حالة الطلب 1005» · «اجعل الطلب 1005 مشحون» · «أضف كود خصم SAVE10 بنسبة 10» · «اعرض العطور غير المتوفرة». وأوامر أخرى: ' + 'أمثلة: «غيّر لون الخلفية إلى أخضر فاتح» · «لون البطاقات وردي» · «ارجع الألوان الأصلية» · «أغلق المتجر» / «افتح المتجر» · «أجور التوصيل داخل بلد 3000» · «أجور التوصيل للمحافظات 5000» · «توصيل مجاني من 50000» · «انشر إعلان: خصم 10%» · «احذف الإعلان» · «فعّل الإعلان 2» · «أوقف الإعلان 1» · «عطر X جديد الأسبوع» · «عطر X غير متوفر» · «عطر X من الأكثر طلباً» · «ابدأ أسبوعاً جديداً» · «حدّث الأكثر طلباً». · نسخ/نقل: «انسخ عطور قسم 30 مل 5 آلاف إلى قسم 60 مل 10 آلاف» · «انقل عطور قسم … إلى قسم …» · حذف: «احذف عطر ساوفاج» · «احذف كل عطور قسم …» · «احذف قسم …» · أقسام: «أضف قسم 30 مل 7 آلاف» · «غيّر اسم قسم … إلى …» · «ارفع أسعار قسم … 10%» · «اجعل كل عطور قسم … غير متوفرة» · تعديل: «غيّر اسم عطر س إلى ص» · «عطر س مستوحى من …» · بحث: «ابحث عن ساوفاج» · «كم عطر في قسم 30 مل 5 آلاف؟» (الأوامر الخطرة تطلب منك كتابة «نعم»)';
 const AI_SYN = [
   ['الجديد|الجديده|جديده', 'جديد'], ['المكرر|المكرره|المكررات|مكرره|مكررات', 'مكرر'], ['المتوفره|المتوفر|متوفره', 'متوفر'], ['الناقصه|ناقصه', 'ناقص'], ['المنتهيه|منتهيه', 'منتهي'],
   ['زرقاء|زرقا', 'ازرق'], ['خضراء|خضرا', 'اخضر'], ['حمراء|حمرا', 'احمر'], ['صفراء|صفرا', 'اصفر'], ['بيضاء|بيضا', 'ابيض'],
@@ -820,7 +820,7 @@ function aiParse(raw) {
   if (aiPending) {
     const pend = aiPending; aiPending = null;
     if (/^(نعم|ايوه|ايه|اي|اكيد|تاكيد|اكد|نفذ|موافق|تمام|اوك|ok|احذف|احذفها|امسح)( |$)/.test(t)) return pend.go();
-    if (/^(لا|الغ|الغاء|تراجع|لا تحذف|كلا)( |$)/.test(t)) return { msg: 'تم الإلغاء، لم يُحذف شيء.' };
+    if (/^(لا|الغ|الغاء|تراجع|لا تحذف|كلا)( |$)/.test(t)) return { msg: 'تم الإلغاء، لم يتغير شيء.' };
   }
   // ---------- التنقل ----------
   if (has(/(روح|اذهب|انتقل|خذني|وديني|ودني|رجعني|رجع|ارجع|افتح|اعرض|ورني|سير|توجه)/) && has(/(صفحه|الرئيسيه|رئيسيه|البدايه|الهوم|الاداره|لوحه|السله|التتبع|تتبع|الخلطه|فيديو|فيديوهات|الدردشه|خدمه العملاء|الفروع|للمتجر|الى المتجر|الي المتجر|الواجهه)/) && !has(/(الوان|لون|خلفيه)/)) {
@@ -830,6 +830,138 @@ function aiParse(raw) {
   if (has(/^(مرحبا|اهلا|هلا|السلام عليكم|سلام|صباح الخير|مساء الخير|هلو|شلونك|شخبارك)/)) return { msg: 'أهلاً بك! أنا مساعد الإدارة. اكتب «مساعدة» لأرى ما أستطيع فعله.' };
   if (has(/^(مشكور|يسلمو|تسلم|ممتاز|حلو|زين|اوكي|ok)$/)) return { msg: 'عفواً، في خدمتك 🌹' };
   if (has(/مساعده|اوامر|ماذا تستطيع|ايش تسوي|شنو تسوي|شنو تكدر|كيف استخدمك|ساعدني|تعليمات/)) return { msg: AI_HELP };
+  // ---------- أوامر موسعة: نسخ/نقل بين الأقسام ----------
+  {
+    const t2 = aiPre(String(raw).replace(/(\d)[.,،](?=\d{3}(?!\d))/g, '$1')), tk = t2.split(' ');
+    const vi = tk.findIndex(w => /^(انسخ|انسخه|انسخها|انسخهم|نسخ|كرر|كرره|كررها|كرري|انقل|انقله|انقلها|انقلهم|نقل|حول|حوله|حولها)$/.test(w));
+    if (vi >= 0 && /(عطر|عطور|قسم|اقسام)/.test(t2) && /(^| )(الي|الى|في|لقسم)( |$)/.test(t2)) {
+      const move = /^(انقل|نقل|حول)/.test(tk[vi]), PREP = /^(الي|الى|في|لقسم)$/;
+      const cleanS = s => s.replace(/(^| )(اي|كل|جميع|الكل|عطر|عطور|العطور|موجود|موجوده|الموجوده|الموجود|في|قسم|اقسام|الاقسام|التي|الذي|الي|الى|من|هذا|هذه)(?= |$)/g, ' ').replace(/\s+/g, ' ').trim();
+      const cleanT = s => s.replace(/(^| )\d+ (الي|الى|حتي) (?=\d+ مل)/g, ' ').replace(/(^| )(قسم|اقسام|الي|الى|في|لقسم|د ع|دع|دينار|عراقي|عطور|العطور|عطر|كل|جميع)(?= |$)/g, ' ').replace(/\s+/g, ' ').trim();
+      const before = tk.slice(0, vi).join(' '), after = tk.slice(vi + 1);
+      let src, tgt;
+      if (/\d|قسم|vip/.test(before)) { src = before; tgt = after.join(' '); }
+      else { const pi = after.findIndex(w => PREP.test(w)); if (pi < 0) src = null; else { src = after.slice(0, pi).join(' '); tgt = after.slice(pi + 1).join(' '); } }
+      if (src != null) {
+        const rs = aiSection(cleanS(src));
+        if (rs.sec || rs.many) {
+          const A = (rs.sec ? [rs.sec] : rs.many).slice().sort((a, b) => a.price - b.price), rt = aiSection(cleanT(tgt || ''));
+          if (!rt.sec && !rt.many) return { msg: aiSecMsg(rt, 'إلى أي قسم؟ مثال: انسخ عطور قسم 30 مل 5 آلاف إلى قسم 50 إلى 60 مل 10 آلاف.') };
+          let pairs;
+          if (rt.sec) pairs = A.filter(a => a.id !== rt.sec.id).map(a => [a, rt.sec]);
+          else { const B = rt.many.slice().sort((a, b) => a.price - b.price); if (A.length !== B.length) return { msg: 'وجدت ' + A.length + ' أقسام مصدر و' + B.length + ' أقسام هدف (' + B.map(s => s.name).join(' · ') + '). حدّد القسم الهدف بالسعر، مثال: …إلى قسم 60 مل 10 آلاف.' }; pairs = A.map((a, i) => [a, B[i]]).filter(([a, b]) => a.id !== b.id); }
+          if (!pairs.length) return { msg: 'القسم المصدر والهدف هما نفسه.' };
+          const plan = [], adds = [], mv = [], rm = [], seen = {};
+          pairs.forEach(([a, b]) => {
+            const have = seen[b.id] ||= new Set(P.filter(p => p.s === b.id).map(p => nz(p.n))); let k = 0;
+            P.filter(p => p.s === a.id).forEach(p => { const key = nz(p.n); if (have.has(key)) { if (move) rm.push(p.id); return; } have.add(key); k++; if (move) mv.push([p.id, b.id]); else adds.push({ n: p.n, s: b.id, insp: p.insp, out: p.out, img: p.img && String(p.img).length < 400 ? p.img : undefined }); });
+            plan.push(a.name + ' ← ' + b.name + ': ' + k);
+          });
+          const cnt = move ? mv.length : adds.length;
+          if (!cnt && !rm.length) return { msg: 'لا يوجد ما أنقله، العطور موجودة أصلاً في القسم الهدف أو القسم المصدر فارغ 👌' };
+          aiPending = { go: () => ({ msg: move ? 'تم نقل ' + mv.length + ' عطر' + (rm.length ? ' وحذف ' + rm.length + ' مكرر' : '') : 'تم نسخ ' + adds.length + ' عطر', change: c => {
+            if (move) { const M = new Map(mv), R = new Set(rm); c.products = c.products.filter(p => !R.has(p.id)); c.products.forEach(p => { if (M.has(p.id)) p.s = M.get(p.id); }); }
+            else adds.forEach(a => { const o = { id: 'p' + uid(), n: a.n, s: a.s }; if (a.insp) o.insp = a.insp; if (a.out) o.out = a.out; if (a.img) o.img = a.img; c.products.push(o); }); } }) };
+          return { msg: '⚠️ سأ' + (move ? 'نقل ' : 'نسخ ') + cnt + ' عطراً (دون المكرر): ' + plan.join(' · ') + '. للتأكيد اكتب «نعم».' };
+        }
+      }
+    }
+  }
+  // ---------- أوامر موسعة: حذف/تسمية/أقسام/أسعار/بحث ----------
+  {
+    const stopP = new Set('عطر عطور العطر العطور قسم اقسام الاقسام اسم الي الى في من احذف امسح ازل شيل ابحث دور فتش عن يخص'.split(' '));
+    const findP = txt => {
+      const toks = nz(txt).split(' ').filter(w => w && !stopP.has(w));
+      if (!toks.length) return { msg: 'ما اسم العطر؟' };
+      let hits = P.filter(p => { const nm = nz(p.n + ' ' + (p.insp || '')); return toks.every(w => nm.includes(w)); });
+      const ex = hits.filter(p => nz(p.n) === toks.join(' ')); if (hits.length > 1 && ex.length) hits = ex;
+      if (!hits.length) return { msg: 'لم أجد عطراً باسم «' + toks.join(' ') + '».' };
+      if (hits.length > 1 && !hits.every(p => nz(p.n) === nz(hits[0].n))) return { msg: 'وجدت ' + hits.length + ' عطور تطابق الاسم، حدّد أكثر: ' + hits.slice(0, 6).map(p => p.n).join(' · ') };
+      return { hits };
+    };
+    const secOf = p => (section(p.s) || {}).name || '؟';
+    const del = /^(احذف|امسح|ازل|شيل)( |$)/.test(t);
+    // بحث
+    if (has(/(^| )(ابحث|دور|فتش|بحث)( |$)/) && !has(/اعلان|كود/)) {
+      const toks = t.split(' ').filter(w => w && !stopP.has(w) && !/^(ابحث|دور|فتش|بحث)$/.test(w));
+      if (!toks.length) return { msg: 'عن ماذا أبحث؟ مثال: ابحث عن ساوفاج' };
+      const hits = P.filter(p => { const nm = nz(p.n + ' ' + (p.insp || '')); return toks.every(w => nm.includes(w)); });
+      if (!hits.length) return { msg: 'لم أجد شيئاً باسم «' + toks.join(' ') + '».' };
+      return { msg: 'وجدت ' + hits.length + ': ' + hits.slice(0, 10).map(p => p.n + ' (' + secOf(p) + (p.out ? '، غير متوفر' : '') + ')').join(' · ') + (hits.length > 10 ? ' …' : '') };
+    }
+    // كم عطر في قسم
+    if (has(/^(كم|شكد|عدد)/) && has(/عطر|عطور/) && has(/(في|بقسم|قسم)/) && /\d|vip/.test(t)) {
+      const r = aiSection(t.replace(/^.*?قسم/, ''));
+      if (r.sec || r.many) { const L = r.sec ? [r.sec] : r.many; return { msg: L.map(s => s.name + ': ' + P.filter(p => p.s === s.id).length + ' عطر').join(' · ') }; }
+    }
+    // إضافة قسم
+    if (has(/(اضف|ضيف|انشئ|سوي|اعمل|اضافه)/) && has(/(^| )قسم( |$)/) && !has(/عطر|عطور|اعلان/)) {
+      const m = t.match(/(\d+)\s*مل/); if (!m) return { msg: 'اكتب الحجم والسعر، مثال: أضف قسم 30 مل 7 آلاف' };
+      const size = Number(m[1]), price = aiNum(t.replace(m[0], ' ')), vip = /vip|فيب|مميز/.test(t);
+      if (!price || price < 500) return { msg: 'ما سعر القسم؟ مثال: أضف قسم 30 مل 7 آلاف' };
+      if (catalog.sections.some(s => s.size === size && s.price === price && /vip/i.test(s.name) === vip)) return { msg: 'يوجد قسم بنفس الحجم والسعر من قبل.' };
+      const name = size + ' مل · ' + (price % 1000 === 0 ? price / 1000 + ' آلاف' : money(price)) + (vip ? ' · VIP' : ''), id = 's' + uid();
+      return { msg: 'تمت إضافة قسم «' + name + '». الآن أضف إليه عطوراً أو انسخ إليه.', change: c => { c.sections.push({ id, name, price, size }); } };
+    }
+    // تسمية قسم
+    if (has(/(غير|بدل|عدل|سمي|حدث)/) && has(/اسم/) && has(/(^| )قسم( |$)/) && !has(/عطر|عطور|متجر|تطبيق/)) {
+      const m = String(raw).match(/قسم\s+(.+?)\s+(?:إلى|الى|الي|إلي|ليصير|ليكون)\s+(.+)$/);
+      if (m) { const r = aiSection(m[1]), nm = m[2].replace(/\s+/g, ' ').trim().slice(0, 40); if (!r.sec) return { msg: aiSecMsg(r, 'أي قسم؟') }; const sid = r.sec.id; return { msg: 'تم تغيير اسم القسم «' + r.sec.name + '» إلى «' + nm + '»', change: c => { const s = c.sections.find(x => x.id === sid); if (s) s.name = nm; } }; }
+    }
+    // حذف قسم
+    if (del && has(/(^| )قسم( |$)/) && !has(/عطر|عطور|اعلان/)) {
+      const rest = t.replace(/^\S+\s+/, ''); let r = aiSection(rest); if (!r.sec) r = aiSection(rest.replace(/(^| )قسم(?= |$)/g, ' '));
+      if (!r.sec) return { msg: aiSecMsg(r, 'أي قسم تريد حذفه؟') };
+      const sid = r.sec.id, k = P.filter(p => p.s === sid).length;
+      aiPending = { go: () => ({ msg: 'تم حذف قسم «' + r.sec.name + '»' + (k ? ' وعطوره (' + k + ')' : ''), change: c => { c.sections = c.sections.filter(s => s.id !== sid); c.products = c.products.filter(p => p.s !== sid); } }) };
+      return { msg: '⚠️ سأحذف قسم «' + r.sec.name + '»' + (k ? ' مع ' + k + ' عطر فيه' : ' (فارغ)') + '. للتأكيد اكتب «نعم».' };
+    }
+    // تغيير الأسعار بنسبة
+    if (has(/(ارفع|رفع|زود|زيد|انقص|نزل|خفض|قلل|خصم)/) && has(/(اسعار|الاسعار|سعر)/) && /%|مئه|مايه|المية/.test(t) && !has(/توصيل|عطر |كود/)) {
+      const m = t.match(/(\d+(?:\.\d+)?)\s*(?:%|بالمئه|بالمايه|بالمية|في المئه)/); if (!m) return { msg: 'ما النسبة؟ مثال: ارفع أسعار قسم 30 مل 10%' };
+      const pc = Number(m[1]), down = has(/(انقص|نزل|خفض|قلل|خصم)/), all = has(/(كل|جميع|الكل) ?(ال)?(اقسام|اسعار)|الاقسام كلها|كل شي/) || !/\d|vip/.test(t.replace(m[0], ''));
+      let L; if (all) L = catalog.sections; else { const r = aiSection(t.replace(m[0], ' ').replace(/^.*?قسم/, '')); if (!(r.sec || r.many)) return { msg: aiSecMsg(r, 'أي قسم؟') }; L = r.sec ? [r.sec] : r.many; }
+      if (!L.length || pc <= 0 || pc > 90) return { msg: 'نسبة غير صالحة.' };
+      const nw = new Map(L.map(s => [s.id, Math.max(250, Math.round(s.price * (down ? 1 - pc / 100 : 1 + pc / 100) / 250) * 250)]));
+      aiPending = { go: () => ({ msg: 'تم ' + (down ? 'خفض' : 'رفع') + ' أسعار ' + L.length + ' قسم بنسبة ' + pc + '%', change: c => { c.sections.forEach(s => { if (nw.has(s.id)) s.price = nw.get(s.id); }); } }) };
+      return { msg: '⚠️ سأ' + (down ? 'خفض' : 'رفع') + ' أسعار ' + L.length + ' قسم ' + pc + '%: ' + L.slice(0, 8).map(s => money(s.price) + '←' + money(nw.get(s.id))).join(' · ') + (L.length > 8 ? ' …' : '') + '. أسماء الأقسام لا تتغير. للتأكيد اكتب «نعم».' };
+    }
+    // توفر كل عطور قسم
+    if (has(/(كل|جميع)/) && has(/(^| )قسم( |$)/) && has(/عطور/) && !has(/كميه|عدد/) && (has(/غير متوفر|ناقص|خلص|نفذ|نفد|ماكو/) || has(/(^| )(متوفر|متوفره|وفر|رجع)( |$)/)) && !del) {
+      const out = has(/غير متوفر|ناقص|خلص|نفذ|نفد|ماكو/), r = aiSection(t.replace(/^.*?قسم/, ''));
+      if (!(r.sec || r.many)) return { msg: aiSecMsg(r, 'أي قسم؟') };
+      const L = r.sec ? [r.sec] : r.many, ids = new Set(L.map(s => s.id)), k = P.filter(p => ids.has(p.s)).length;
+      aiPending = { go: () => ({ msg: 'تم: ' + k + ' عطر ← ' + (out ? 'غير متوفر' : 'متوفر'), change: c => { c.products.filter(p => ids.has(p.s)).forEach(p => { if (out) p.out = true; else delete p.out; }); } }) };
+      return { msg: '⚠️ سأجعل ' + k + ' عطر في ' + L.map(s => s.name).join(' + ') + ' «' + (out ? 'غير متوفرة' : 'متوفرة') + '». للتأكيد اكتب «نعم».' };
+    }
+    // حذف عطور
+    if (del && has(/عطر|عطور/) && !has(/مكرر|مكرره|اعلان|مكونات|صوره|صور|كود|اكواد|اليوم|جديد|طلبا|طلب|مضاعف/)) {
+      if (has(/(كل|جميع)/) && has(/(^| )قسم( |$)/)) {
+        const r = aiSection(t.replace(/^.*?قسم/, '')); if (!(r.sec || r.many)) return { msg: aiSecMsg(r, 'أي قسم؟') };
+        const L = r.sec ? [r.sec] : r.many, ids = new Set(L.map(s => s.id)), k = P.filter(p => ids.has(p.s)).length;
+        if (!k) return { msg: 'القسم فارغ أصلاً.' };
+        aiPending = { go: () => ({ msg: 'تم حذف ' + k + ' عطر من ' + L.map(s => s.name).join(' + '), change: c => { c.products = c.products.filter(p => !ids.has(p.s)); } }) };
+        return { msg: '⚠️ سأحذف كل عطور ' + L.map(s => s.name).join(' + ') + ' (' + k + ' عطر). للتأكيد اكتب «نعم».' };
+      }
+      const f = findP(t); if (!f.hits) return f;
+      const ids = new Set(f.hits.map(p => p.id)), h = f.hits[0];
+      aiPending = { go: () => ({ msg: 'تم حذف «' + h.n + '»' + (ids.size > 1 ? ' (' + ids.size + ' نسخ)' : ''), change: c => { c.products = c.products.filter(p => !ids.has(p.id)); } }) };
+      return { msg: '⚠️ سأحذف «' + h.n + '» من: ' + f.hits.map(secOf).join(' + ') + '. للتأكيد اكتب «نعم».' };
+    }
+    // تسمية عطر
+    if (has(/(غير|بدل|عدل|سمي|سمه|حدث)/) && has(/اسم/) && has(/عطر/) && !has(/قسم|متجر|تطبيق|توصيل/)) {
+      const m = String(raw).match(/عطر(?:اً|ا)?\s+(.+?)\s+(?:إلى|الى|الي|إلي|ليصير|ليكون|يصير)\s+(.+)$/);
+      if (!m) return { msg: 'اكتب هكذا: غيّر اسم عطر ساوفاج إلى ديور ساوفاج' };
+      const f = findP(m[1]); if (!f.hits) return f;
+      const nm = m[2].replace(/\s+/g, ' ').trim().slice(0, 80), ids = f.hits.map(p => p.id);
+      return { msg: 'تم: «' + f.hits[0].n + '» ← «' + nm + '»', change: c => { c.products.filter(p => ids.includes(p.id)).forEach(p => { p.n = nm; }); } };
+    }
+    // مستوحى من
+    if (has(/عطر/) && /مستوح[ىي]\s+(?:من|عن)|ملهم\s+(?:من|عن)/.test(String(raw)) && !has(/اضف|ضيف/)) {
+      const m = String(raw).match(/عطر(?:اً|ا)?\s+(.+?)\s+(?:مستوح[ىي]|ملهم)\s+(?:من|عن)\s+(.+)$/);
+      if (m) { const f = findP(m[1]); if (!f.hits) return f; const v = m[2].replace(/\s+/g, ' ').trim().slice(0, 80), ids = f.hits.map(p => p.id); return { msg: 'تم: «' + f.hits[0].n + '» مستوحى من ' + v, change: c => { c.products.filter(p => ids.includes(p.id)).forEach(p => { p.insp = v; }); } }; }
+    }
+  }
   // ---------- نسخ عطور 30 مل إلى 60 مل ----------
   if (/^(كرر|انسخ|نسخ|كرري)( |$)/.test(t) && has(/30/) && has(/(50|60)/) && has(/(عطور|اقسام|الاقسام|قسم)/)) {
     const by = z => catalog.sections.filter(s => s.size === z).sort((a, b) => a.price - b.price);
