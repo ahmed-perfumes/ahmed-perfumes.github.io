@@ -157,28 +157,33 @@ function blendLine(key, qty) {
     return { id: key, qty, name: 'خلطة خاصة: ' + ids.map(id => product(id).n).join(' + '), sec: size + ' مل' + (note ? '، ملاحظة: ' + note : ''), total: blendPrice(ids, size) * qty };
   } catch { return null; }
 }
+const unitKind = u => { const n = catalog.sections.filter(x => x.price * 30 / x.size === u).map(x => x.name).join(' '); return /سوبر/.test(n) ? 'super' : /vip/i.test(n) ? 'vip' : 'basic'; };
+const unitTxt = u => (u % 1000 === 0 ? u / 1000 + ' آلاف' : money(u)) + (unitKind(u) === 'super' ? ' · VIP سوبر' : unitKind(u) === 'vip' ? ' · VIP' : '');
 function blendResults() {
-  const q = blend.q.trim().toLowerCase();
-  const found = ordered(catalog.products).filter(p => usable(p.id) && !blend.ids.includes(p.id) && (blend.sec === 'all' || p.s === blend.sec) && pmatch(p, q));
-  const rows = found.slice(0, blend.limit).map(p => `<div class="row line"><div class="grow"><b>${esc(p.n)}</b><div class="muted">${tierName(p)} · تصبح الخلطة ${money(blendPrice([...blend.ids, p.id], blend.size))}</div></div>
-    <button data-act="bpick" data-id="${esc(p.id)}">أضف للخلطة</button></div>`).join('');
-  return `<div class="muted">${found.length} عطر متوفر</div>${rows || '<p class="muted">لا يوجد عطر بهذا الاسم.</p>'}
+  const q = blend.q.trim().toLowerCase(), seen = new Set();
+  const found = ordered(catalog.products).filter(p => usable(p.id) && !blend.ids.includes(p.id) && (blend.sec === 'all' || String(unit(p)) === blend.sec) && pmatch(p, q)).filter(p => { const k = nz(p.n) + '|' + unit(p); if (seen.has(k) || blend.ids.some(id => nz(product(id).n) === nz(p.n) && unit(product(id)) === unit(p))) return false; seen.add(k); return true; });
+  const rows = found.slice(0, blend.limit).map(p => `<div class="brow k-${unitKind(unit(p))}"><div class="grow"><b>${esc(p.n)}</b><div class="muted">${unitTxt(unit(p))} · الخلطة ${money(blendPrice([...blend.ids, p.id], blend.size))}</div></div>
+    <button class="primary" data-act="bpick" data-id="${esc(p.id)}">＋ أضف</button></div>`).join('');
+  return `<div class="muted">${found.length} خيار متوفر</div>${rows || '<p class="muted">لا يوجد عطر بهذا الاسم.</p>'}
     ${found.length > blend.limit ? '<button data-act="bmore">عرض المزيد</button>' : ''}`;
 }
 function blendPage() {
   blend.ids = blend.ids.filter(usable);
-  const size = z => `<button class="grow ${blend.size === z ? 'primary' : ''}" data-act="bsize" data-id="${z}" aria-pressed="${blend.size === z}">${z} مل</button>`;
-  const picked = blend.ids.map(id => `<div class="row line"><div class="grow"><b>${esc(product(id).n)}</b> <span class="muted">${tierName(product(id))}</span></div>
-    <button class="danger" data-act="bdrop" data-id="${esc(id)}">إزالة</button></div>`).join('');
-  return `<section class="panel"><h1>خلطتي الخاصة</h1>
+  const size = z => `<button class="bsz ${blend.size === z ? 'on' : ''}" data-act="bsize" data-id="${z}" aria-pressed="${blend.size === z}"><b>${z} مل</b><span>${z === 30 ? 'حجم صغير' : 'ضعف الكمية'}</span></button>`;
+  const picked = blend.ids.map(id => `<div class="bpk k-${unitKind(unit(product(id)))}"><span><b>${esc(product(id).n)}</b><small>${unitTxt(unit(product(id)))}</small></span><button type="button" data-act="bdrop" data-id="${esc(id)}" aria-label="إزالة">✕</button></div>`).join('');
+  const us = [...new Set(catalog.sections.map(x => x.price * 30 / x.size))].sort((a, b) => a - b);
+  const tiers = [{ id: 'all', t: 'الكل', k: '' }, ...us.map(u => ({ id: String(u), t: unitTxt(u), k: unitKind(u) }))].map(c => `<button type="button" class="bch ${c.k ? 'k-' + c.k : ''} ${blend.sec === c.id ? 'on' : ''}" data-act="bsec" data-id="${esc(c.id)}" aria-pressed="${blend.sec === c.id}">${esc(c.t)}</button>`).join('');
+  return `<section class="panel bpage"><h1>✨ خلطتي الخاصة</h1>
     <p class="muted">اختر عطرين أو ثلاثة نخلطها لك. السعر حسب أغلى عطر في الخلطة.</p>
-    <div><b>الحجم</b><div class="row">${size(30)}${size(60)}</div></div>
-    <div><b>عطورك (${blend.ids.length} من ${BLEND_MAX})</b>${picked || '<p class="muted">لم تختر بعد.</p>'}</div>
-    ${blend.ids.length < BLEND_MAX ? `<div><b>العطور المتوفرة</b><div class="chips">${[{ id: 'all', name: 'الكل' }, ...catalog.sections].map(c => `<button class="chip" data-act="bsec" data-id="${esc(c.id)}" aria-pressed="${blend.sec === c.id}">${esc(c.name)}</button>`).join('')}</div></div>
-    <label>ابحث بالاسم<input type="search" id="bq" placeholder="اسم العطر…" value="${esc(blend.q)}"></label><div id="blist">${blendResults()}</div>` : '<p class="note">اخترت ثلاثة عطور. أزل واحداً إذا أردت تغييره.</p>'}
-    <label>ملاحظة (اختياري)<input data-blend="note" maxlength="100" placeholder="مثلاً: أريد الرائحة ثقيلة" value="${esc(blend.note)}"></label>
+    <div class="bstep"><i>1</i> اختر الحجم</div><div class="bsizes">${size(30)}${size(60)}</div>
+    <div class="bstep"><i>2</i> عطورك <small>(${blend.ids.length} من ${BLEND_MAX})</small></div>
+    <div class="bpicked">${picked || '<p class="muted">لم تختر بعد، اختر من القائمة بالأسفل.</p>'}</div>
+    ${blend.ids.length < BLEND_MAX ? `<div class="bchips">${tiers}</div>
+    <input type="search" id="bq" aria-label="ابحث بالاسم" placeholder="🔍 ابحث باسم العطر…" value="${esc(blend.q)}"><div id="blist">${blendResults()}</div>` : '<p class="note">اخترت ثلاثة عطور. أزل واحداً إذا أردت تغييره.</p>'}
+    <div class="bstep"><i>3</i> ملاحظة <small>(اختياري)</small></div>
+    <input data-blend="note" maxlength="100" placeholder="مثلاً: أريد الرائحة ثقيلة" value="${esc(blend.note)}" aria-label="ملاحظة">
     <div class="total big"><span>سعر الخلطة</span><span>${blend.ids.length ? money(blendPrice(blend.ids, blend.size)) : '—'}</span></div>
-    <button class="primary" data-act="badd">أضف الخلطة إلى السلة</button></section>`;
+    <button class="primary" data-act="badd">🛒 أضف الخلطة إلى السلة</button></section>`;
 }
 
 // ---------- السلة ----------
