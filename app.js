@@ -398,7 +398,7 @@ function cartPage() {
     <label>الاسم الكامل<input data-field="name" value="${esc(form.name)}" autocomplete="name"></label>
     <label>رقم الهاتف<div class="phone" dir="ltr"><span>🇮🇶 +964</span><input data-field="phone" type="tel" inputmode="numeric" placeholder="7XXXXXXXXX" maxlength="14" value="${esc(form.phone)}" autocomplete="tel-national"></div></label>
     <div class="muted">اكتب رقمك بدون الصفر، مثال: 7701234567</div>
-    <div><b>منطقة التوصيل</b><div class="row">${zone('in', 'داخل بلد (التوصيل عند الاستلام)')}${zone('out', `أطراف بلد والمحافظات (${money(st.outsideFee)})`)}</div>${form.zone === 'in' ? `<div class="note">🚚 أجور التوصيل داخل بلد (${money(st.insideFee)} تقريباً) تُدفع للمندوب عند الاستلام ولا تدخل في مجموع الطلب. للمساعدة اضغط «حدد موقعي» بالأسفل.</div>` : ''}</div>
+    <div><b>منطقة التوصيل</b><div class="row">${zone('in', 'داخل بلد')}${zone('out', `أطراف بلد والمحافظات (${money(st.outsideFee)})`)}</div>${form.zone === 'in' ? `<div class="note">🚚 أجور التوصيل داخل بلد (${money(st.insideFee)} تقريباً) تُدفع للمندوب عند الاستلام ولا تدخل في مجموع الطلب. للمساعدة اضغط «حدد موقعي» بالأسفل.</div>` : ''}</div>
     <label>المحافظة<select data-field="gov">${options([['', 'اختر المحافظة'], ...GOVS.map(g => [g, g])], form.gov)}</select></label>
     <label>المنطقة والحي<input data-field="area" maxlength="150" placeholder="مثال: حي الجمهورية" value="${esc(form.area)}"></label>
     <label>أقرب نقطة دالة<input data-field="near" maxlength="120" placeholder="مثال: قرب جامع الرحمن / مقابل صيدلية…" value="${esc(form.near)}"></label>
