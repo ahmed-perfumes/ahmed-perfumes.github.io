@@ -39,7 +39,7 @@ let catalog = null, user = null, fb = null;
 // (الدوال المساعدة للبحث تأتي بعد تعريف nz)
 let cart = store.get('cart') || {};
 let favs = store.get('fav') || [];
-const form = { name: '', phone: '', zone: '', gov: '', area: '', near: '', ...store.get('me') };
+const form = { name: '', phone: '', zone: '', gov: '', area: '', near: '', branch: '', ...store.get('me') };
 if (form.address && !form.area) form.area = form.address;
 form.phone = String(form.phone || '').replace(/^0+/, '');
 const siteUrl = () => location.origin + location.pathname;
@@ -301,7 +301,7 @@ const BR_MAP = ['https://maps.app.goo.gl/YEjNromZPDKzsogS8?g_st=ac', 'https://ma
 const BR_ADDR = ['بلد - شارع بنت الحسن', 'مقابل أسواق العائلة السعيدة'];
 const branchInfo = () => [['الفرع الأول (أحمد)', second(), 1], ['الفرع الثاني (راجي)', catalog.settings.whatsapp, 2]].filter(b => b[1]).map(([name, n, i]) => {
   const st = catalog.settings, addr = st['addr' + i] ?? BR_ADDR[i - 1], map = st['map' + i] ?? BR_MAP[i - 1];
-  return { name, n, addr, url: map || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('عطور أحمد المركزة ' + addr) };
+  return { i, name, n, addr, url: map || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('عطور أحمد المركزة ' + addr) };
 });
 const branchesPanel = () => `<div id="branches" class="panel"><h2>📍 زيارة فروعنا</h2>${branchInfo().map(b => `<div class="branch"><b>${esc(b.name)}</b>
   <div>${esc(b.addr)}</div><div class="muted" dir="ltr">${esc('0' + b.n.slice(3))}</div>
@@ -338,6 +338,16 @@ const locUrl = () => (form.loc || '').match(mapLink)?.[0] || '';
 const BALAD = [34.0167, 44.1467];
 // داخل بلد: أجرة التوصيل لا تُجمع على المبلغ، بل يدفعها الزبون للمندوب عند الاستلام
 const inCity = o => o.place === 'داخل بلد' && !Number(o.fee) && !o.free;
+const brShort = name => (String(name).match(/\((.*?)\)/) || [, name])[1];
+const brOf = o => (String(o.address || '').match(/🏬 الفرع: (.+)/) || [])[1] || '';
+function ntfyOrder(o) {
+  try {
+    const st = catalog.settings, topic = String(st['ntfy' + o.branch] || '').replace(/[^\w-]/g, '').slice(0, 60);
+    if (!topic || !o.n) return;
+    const msg = '🔔 طلب جديد #' + o.n + ' · ' + money(o.all) + (inCity(o) ? ' (عدا التوصيل)' : '') + ' · ' + o.place + ' · ' + brShort((branchInfo().find(b => String(b.i) === String(o.branch)) || {}).name || '');
+    fetch('https://ntfy.sh/' + topic + '/publish?' + new URLSearchParams({ title: 'عطور أحمد المركزة', message: msg, priority: 'high', tags: 'bell' }), { mode: 'no-cors', keepalive: true }).catch(() => {});
+  } catch {}
+}
 const inFeeTxt = () => 'تُدفع للمندوب عند الاستلام (داخل بلد ' + money(catalog.settings.insideFee) + ' تقريباً)';
 const cityKm = () => { const v = catalog.settings.cityKm; return v == null ? 5 : Math.max(0, Number(v) || 0); };
 const locXY = () => { const m = (form.loc || '').match(/[?&]q=(-?[\d.]+),(-?[\d.]+)$/); return m ? [Number(m[1]), Number(m[2])] : null; };
@@ -375,8 +385,9 @@ function cartPage() {
     const o = ui.done;
     return `<div class="panel center"><h1>شكراً ${esc(o.name)}</h1>${o.n ? `<div class="total big" style="justify-content:center">رقم طلبك: ${o.n}</div>` : ''}<div>طلبك إلى ${esc(o.place)} بمبلغ ${money(o.all)}، والدفع عند الاستلام.</div>
       <div>${o.lines.map(l => `<div>- ${esc(l.name)} (${esc(l.sec)}) × ${l.qty} = ${money(l.total)}</div>`).join('')}${o.disc ? `<div>خصم ${esc(o.code)}: -${money(o.disc)}</div>` : ''}<div>التوصيل: ${o.free ? 'مجاني' : inCity(o) ? inFeeTxt() : money(o.fee)}</div></div>
-      <div class="note">${o.n ? 'وصلنا طلبك ✅ ' : ''}اختر <b>أحد الفرعين</b> أدناه وسيفتح واتساب، ثم اضغط <b>إرسال</b> هناك حتى نتواصل معك بسرعة.</div>
-      <p>أرسل طلبك إلى <b>أحد</b> الفرعين:</p><div class="row">${waButtons('إرسال إلى', n => waLink(o, n))}</div>
+      ${o.n ? (() => { const b = branchInfo().find(x => String(x.i) === String(o.branch)) || branchInfo()[0]; return `<div class="note">✅ وصل طلبك إلى <b>${esc(b.name)}</b> وسنتواصل معك قريباً لتأكيده. لا تحتاج إلى فعل شيء آخر.</div>
+      <a class="btn green" href="${esc(waLink(o, b.n))}" target="_blank" rel="noopener">📲 أرسل نسخة إلى واتساب (اختياري)</a>`; })() : `<div class="note">لم نستطع تسجيل طلبك في النظام. اختر <b>أحد الفرعين</b> أدناه وسيفتح واتساب، ثم اضغط <b>إرسال</b> هناك حتى نتواصل معك.</div>
+      <p>أرسل طلبك إلى <b>أحد</b> الفرعين:</p><div class="row">${waButtons('إرسال إلى', n => waLink(o, n))}</div>`}
       ${o.n ? refBox(o.phone) : ''}
       <button data-act="finish">${o.n ? 'العودة للمتجر' : 'أرسلت الطلب، أفرغ السلة'}</button></div>`;
   }
@@ -403,6 +414,7 @@ function cartPage() {
     <label>المنطقة والحي<input data-field="area" maxlength="150" placeholder="مثال: حي الجمهورية" value="${esc(form.area)}"></label>
     <label>أقرب نقطة دالة<input data-field="near" maxlength="120" placeholder="مثال: قرب جامع الرحمن / مقابل صيدلية…" value="${esc(form.near)}"></label>
     ${locationBox()}
+    ${(() => { const B = branchInfo(); if (B.length === 1) form.branch = String(B[0].i); return B.length > 1 ? `<div><b>اختر الفرع الذي سيجهّز طلبك</b><div class="row">${B.map(b => `<button type="button" class="grow bsel ${String(form.branch) === String(b.i) ? 'primary' : ''}" data-act="branchPick" data-id="${b.i}" aria-pressed="${String(form.branch) === String(b.i)}"><b>${esc(b.name)}</b><small>${esc(b.addr || '')}</small></button>`).join('')}</div></div>` : ''; })()}
     ${ui.error ? `<div class="error" role="alert">${esc(ui.error)}</div>` : ''}
     ${store.get('me') ? '<button data-act="forget">امسح معلوماتي المحفوظة</button>' : '<p class="muted">نحفظ معلوماتك على هاتفك فقط لتسهيل طلبك القادم.</p>'}
     ${closedNote()}
@@ -416,16 +428,16 @@ async function order() {
   const t = totals();
   const digits = normPhone(form.phone), phone = '0' + digits;
   ui.error = !t.sub ? 'السلة فارغة.' : !form.name.trim() ? 'اكتب اسمك.' : !/^7\d{9}$/.test(digits) ? 'اكتب رقم الهاتف بعد +964 (10 أرقام تبدأ بـ 7، بدون صفر).'
-    : !form.zone ? 'اختر منطقة التوصيل.' : !form.gov ? 'اختر المحافظة.' : !form.area.trim() ? 'اكتب المنطقة والحي.' : !form.near.trim() ? 'اكتب أقرب نقطة دالة.'
+    : !form.zone ? 'اختر منطقة التوصيل.' : !form.gov ? 'اختر المحافظة.' : !form.area.trim() ? 'اكتب المنطقة والحي.' : !form.near.trim() ? 'اكتب أقرب نقطة دالة.' : !form.branch ? 'اختر الفرع الذي سيجهّز طلبك.'
     : form.loc?.trim() && !locUrl() ? 'رابط الموقع ليس من خرائط Google. صححه أو امسحه.' : '';
   if (!ui.error && !zoneCheck()) return render();
   if (ui.error) return render();
   store.set('me', { ...form, phone });
   store.set('lastCart', { ...cart });
-  const done = { name: form.name.trim(), phone, place: form.zone === 'in' ? 'داخل بلد' : 'محافظة ' + form.gov, address: (form.gov + ' - ' + form.area.trim().slice(0, 150) + '\nأقرب نقطة دالة: ' + form.near.trim().slice(0, 120)) + (locUrl() ? '\n📍 ' + locUrl() : '') + (locXY() ? '\n📏 يبعد ' + distKm(locXY()).toFixed(1) + ' كم عن مركز بلد' : ''), lines: lines(), ...t, code: [ui.code?.code, t.bdisc ? 'عرض الباقة' : ''].filter(Boolean).join(' + ') };
+  const done = { name: form.name.trim(), phone, place: form.zone === 'in' ? 'داخل بلد' : 'محافظة ' + form.gov, address: (form.gov + ' - ' + form.area.trim().slice(0, 150) + '\nأقرب نقطة دالة: ' + form.near.trim().slice(0, 120)) + (locUrl() ? '\n📍 ' + locUrl() : '') + (locXY() ? '\n📏 يبعد ' + distKm(locXY()).toFixed(1) + ' كم عن مركز بلد' : '') + '\n🏬 الفرع: ' + brShort((branchInfo().find(b => String(b.i) === String(form.branch)) || {}).name || ''), branch: form.branch, lines: lines(), ...t, code: [ui.code?.code, t.bdisc ? 'عرض الباقة' : ''].filter(Boolean).join(' + ') };
   if (!DEMO) {
     ui.sending = true; render();
-    try { done.n = await recordOrder(done); store.set('lastOrder', done.n); if (ui.code?.ref) store.set('refUsed', 1); tracking.n = done.n; tracking.result = ''; cart = {}; store.set('cart', cart); ui.code = null; ui.codeMsg = ''; }
+    try { done.n = await recordOrder(done); store.set('lastOrder', done.n); if (ui.code?.ref) store.set('refUsed', 1); ntfyOrder(done); tracking.n = done.n; tracking.result = ''; cart = {}; store.set('cart', cart); ui.code = null; ui.codeMsg = ''; }
     catch (e) {
       console.error(e); // يبقى الطلب عبر واتساب ممكناً حتى لو تعذر تسجيله
       if (e?.code === 'permission-denied') { ui.sending = false; ui.error = 'تعذّر قبول طلبك حالياً. يرجى التواصل مع المتجر.'; return render(); }
@@ -488,6 +500,7 @@ window.addEventListener('focus', () => { document.title = 'عطور أحمد ا�
 function paintOrders() {
   const el = document.getElementById('olist');
   if (el && !el.contains(document.activeElement?.closest('input,textarea,select'))) el.innerHTML = orderList();
+  const br = document.getElementById('obr'); if (br) br.innerHTML = obrChips();
 }
 const sum = o => o.items.reduce((t, i) => t + i.price * i.qty, 0) - (o.disc || 0);
 const when = at => at?.toDate ? at.toDate().toLocaleString('ar-IQ-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }) : '';
@@ -506,19 +519,24 @@ function notifyLink(o) {
   return 'https://wa.me/' + phone + '?text=' + encodeURIComponent('مرحباً ' + o.name + '، معك عطور أحمد المركزة.\n' + text);
 }
 
+function obrChips() {
+  const B = branchInfo(), cur = ui.obranch || 'all', cnt = k => (orders || []).filter(o => o.status === 'new' && (k === 'all' || brShort((B.find(b => String(b.i) === k) || {}).name || '') === brOf(o))).length;
+  return [['all', 'كل الفروع'], ...B.map(b => [String(b.i), brShort(b.name)])].map(([k, n]) => `<button type="button" data-act="obr" data-id="${k}" class="${cur === k ? 'primary' : ''}" aria-pressed="${cur === k}">${esc(n)}${cnt(k) ? ' 🔔' + cnt(k) : ''}</button>`).join('');
+}
 function orderList() {
   if (DEMO) return '<p class="muted">الطلبات تظهر بعد ربط قاعدة البيانات.</p>';
   if (ordersError) return '<p class="error">تعذر تحميل الطلبات. تأكد من نشر القواعد الجديدة في Firebase.</p>';
   if (!orders) return '<p class="muted">جارٍ تحميل الطلبات…</p>';
   const q = ui.oq.trim();
-  const list = orders.filter(o => !q || String(o.n).includes(q) || o.phone.includes(q) || o.name.includes(q));
+  const bsel = ui.obranch && ui.obranch !== 'all' ? brShort((branchInfo().find(b => String(b.i) === ui.obranch) || {}).name || '') : '';
+  const list = orders.filter(o => (!bsel || brOf(o) === bsel) && (!q || String(o.n).includes(q) || o.phone.includes(q) || o.name.includes(q)));
   const cards = list.map(o => ui.edit?.n === o.n ? orderEditor() : `<div class="panel" data-order="${o.n}">
-    <div class="row"><b class="grow">طلب رقم ${o.n}</b><span class="note">${STATUS[o.status] || ''}</span></div>
+    <div class="row"><b class="grow">طلب رقم ${o.n}${brOf(o) ? ' · 🏬 ' + esc(brOf(o)) : ''}</b><span class="note">${STATUS[o.status] || ''}</span></div>
     <div class="muted">${esc(when(o.at))}</div>
     <div><b>${esc(o.name)}</b> · <a href="tel:${esc(o.phone)}" dir="ltr">${esc(o.phone)}</a><br>${esc(o.place)} · ${linked(o.address)}</div>
     <div>${o.items.map(i => `<div>- ${esc(i.name)} (${esc(i.sec)}) × ${i.qty} = ${money(i.price * i.qty)}</div>`).join('')}</div>
     <div class="total"><span>${o.disc ? `خصم ${esc(o.code)}: ${money(o.disc)} · ` : ''}التوصيل ${inCity(o) ? 'عند الاستلام' : money(o.fee)}</span><b>المجموع ${inCity(o) ? '(عدا التوصيل) ' : ''}${money(sum(o) + o.fee)}</b></div>
-    <button data-act="printOrder" data-id="${o.n}">🖨️ طباعة الوصل</button> <button data-act="labelOrder" data-id="${o.n}">🏷️ ملصق شحن</button>
+    ${branchInfo().length > 1 ? `<button data-act="moveBr" data-id="${o.n}">🔁 نقل إلى الفرع الآخر</button> ` : ''}<button data-act="printOrder" data-id="${o.n}">🖨️ طباعة الوصل</button> <button data-act="labelOrder" data-id="${o.n}">🏷️ ملصق شحن</button>
     <button class="danger" data-act="blockPhone" data-id="${o.n}">${ui.confirm === 'b' + o.n ? 'اضغط للتأكيد: حظر ' + esc(o.phone) : '🚫 حظر هذا الرقم'}</button>
     <a class="btn green" href="${esc(notifyLink(o))}" target="_blank" rel="noopener">أبلغ الزبون بالواتساب</a>
     <div class="row"><button class="primary" data-act="editOrder" data-id="${o.n}">تعديل</button>
@@ -543,7 +561,7 @@ function orderEditor() {
     <div class="total big"><span>المجموع</span><span>${money(sum(e) + Number(e.fee))}</span></div>
     <div class="row"><button class="primary" data-act="saveOrder">حفظ التعديل</button><button data-act="closeOrder">تراجع</button></div></div>`;
 }
-const redrawOrders = () => { document.getElementById('olist').innerHTML = orderList(); };
+const redrawOrders = () => { document.getElementById('olist').innerHTML = orderList(); const br = document.getElementById('obr'); if (br) br.innerHTML = obrChips(); };
 async function updateOrder(n, data, message) {
   try {
     await fb.fs.updateDoc(fb.fs.doc(fb.db, 'orders', String(n)), data);
@@ -1761,6 +1779,7 @@ function adminPage() {
       <div id="report">${reportBody()}</div></section>
     <section class="panel"><h2>⭐ تقييمات الزبائن</h2><div id="revs">${revsList()}</div></section>
     <section class="panel"><h2>الطلبات</h2>
+      <div class="chips" id="obr">${obrChips()}</div>
       <input type="search" id="oq" placeholder="ابحث برقم الطلب أو الاسم أو الهاتف" aria-label="ابحث في الطلبات" value="${esc(ui.oq)}">
       <div id="olist">${orderList()}</div></section>
     <form class="panel" id="addProduct"><h2>إضافة عطر</h2>
@@ -1802,6 +1821,8 @@ function adminPage() {
       <label>كود الإحالة: نسبة خصم الصديق % (0 = إيقاف)<input name="refPct" type="number" min="0" max="50" value="${esc(st.refPct || 0)}"></label>
       <label>نبّهني عندما تقل كمية العطر عن (0 = إيقاف)<input name="lowQ" type="number" min="0" value="${esc(st.lowQ == null ? 3 : st.lowQ)}"></label>
       <label>أجور داخل بلد<input name="insideFee" type="number" min="0" required value="${esc(st.insideFee)}"></label>
+      <label>قناة تنبيه الفرع الأول (أحمد) في تطبيق ntfy، حروف إنجليزية وأرقام فقط<input name="ntfy1" dir="ltr" maxlength="60" placeholder="مثال: ahp-k7x2m9" value="${esc(st.ntfy1 || '')}"></label>
+      <label>قناة تنبيه الفرع الثاني (راجي)<input name="ntfy2" dir="ltr" maxlength="60" placeholder="مثال: ahp-q4w8z1" value="${esc(st.ntfy2 || '')}"></label>
       <label>أجور الأطراف والمحافظات<input name="outsideFee" type="number" min="0" required value="${esc(st.outsideFee)}"></label>
       <label>حدود مدينة بلد بالكيلومتر (من مركز المدينة). من يختار «داخل بلد» يجب أن يحدد موقعه، وإن كان أبعد من هذا الرقم تُحسب عليه أجرة الأطراف. (0 = إيقاف التحقق)<input name="cityKm" type="number" min="0" max="50" step="0.5" value="${esc(st.cityKm == null ? 5 : st.cityKm)}"></label>
       <label>واتساب الفرع الثاني (راجي) بالصيغة الدولية<input name="whatsapp" dir="ltr" required pattern="964[0-9]{10}" value="${esc(st.whatsapp)}"></label>
@@ -1967,6 +1988,7 @@ const actions = {
   more: () => { ui.limit += 18; render(); },
   amore: () => { ui.alimit += 30; render(); },
   tier: id => { ui.tier = id; ui.limit = 18; render(); },
+  branchPick: id => { form.branch = String(id); ui.error = ''; render(); },
   zone: id => { form.zone = id; if (id === 'in' && !form.gov) form.gov = 'صلاح الدين'; ui.error = ''; render(); },
   order,
   backup: () => { exportData('json'); store.set('lastBackup', Date.now()); setTimeout(render, 400); },
@@ -2019,7 +2041,7 @@ const actions = {
   },
   codeOn: (_, row) => { const c = codes.find(x => x.code === row.dataset.code); codeWrite(c.code, () => fb.fs.setDoc(fb.fs.doc(fb.db, 'codes', c.code), { pct: c.pct, on: !c.on }), c.on ? 'تم إيقاف الكود' : 'تم تفعيل الكود'); },
   codeDel: (_, row) => { const c = row.dataset.code; codeWrite(c, () => fb.fs.deleteDoc(fb.fs.doc(fb.db, 'codes', c)), 'تم حذف الكود'); },
-  forget: () => { try { localStorage.removeItem('me'); } catch {} Object.assign(form, { name: '', phone: '', zone: '', gov: '', area: '', near: '', address: '', loc: '' }); render(); },
+  forget: () => { try { localStorage.removeItem('me'); } catch {} Object.assign(form, { name: '', phone: '', zone: '', gov: '', area: '', near: '', branch: '', address: '', loc: '' }); render(); },
   track,
   bsize: z => { blend.size = Number(z); render(); },
   bsec: id => { blend.sec = id; blend.limit = 15; render(); },
@@ -2036,6 +2058,13 @@ const actions = {
   },
   finish: () => { cart = {}; store.set('cart', cart); ui.done = null; location.hash = ''; render(); },
   logout: () => fb.au.signOut(fb.auth),
+  moveBr: async id => {
+    const o = orders.find(x => String(x.n) === String(id)); if (!o) return;
+    const names = branchInfo().map(b => brShort(b.name)), cur = brOf(o), nx = names.find(n => n !== cur) || names[0];
+    const addr = /🏬 الفرع: .+/.test(o.address) ? o.address.replace(/🏬 الفرع: .+/, '🏬 الفرع: ' + nx) : o.address + '\n🏬 الفرع: ' + nx;
+    await updateOrder(o.n, { address: addr.slice(0, 500) }, 'نُقل الطلب ' + o.n + ' إلى فرع ' + nx);
+  },
+  obr: id => { ui.obranch = id; redrawOrders(); const e = document.getElementById('obr'); if (e) e.innerHTML = obrChips(); },
   omore: () => { ui.olimit += 30; watchOrders(); redrawOrders(); },
   editOrder: id => { ui.edit = clone(orders.find(o => o.n === Number(id))); delete ui.edit.at; redrawOrders(); },
   closeOrder: () => { ui.edit = null; redrawOrders(); },
@@ -2276,7 +2305,7 @@ view.addEventListener('submit', async e => {
   if (f.id === 'settings') {
     const maps = [data.map1, data.map2].map(x => String(x || '').trim());
     if (maps.some(m => m && !/^https:\/\/\S{6,400}$/.test(m))) return toast('رابط الخريطة يجب أن يبدأ بـ https', true);
-    save(c => { c.settings = { ...c.settings, sort: data.sort === 'manual' ? 'manual' : 'alpha', addr1: String(data.addr1).trim().slice(0, 150), addr2: String(data.addr2).trim().slice(0, 150), map1: maps[0], map2: maps[1], freeFrom: Number(data.freeFrom) || 0, bundle: { n: Math.max(0, Math.min(10, Number(data.bn) || 0)), pct: Math.max(0, Math.min(50, Number(data.bp) || 0)) }, lowQ: Math.max(0, Number(data.lowQ) || 0), refPct: Math.max(0, Math.min(50, Number(data.refPct) || 0)), insideFee: Number(data.insideFee), outsideFee: Number(data.outsideFee), cityKm: Math.max(0, Math.min(50, Number(data.cityKm) || 0)), whatsapp: data.whatsapp, whatsapp2: data.whatsapp2 }; }, 'تم حفظ الإعدادات');
+    save(c => { c.settings = { ...c.settings, sort: data.sort === 'manual' ? 'manual' : 'alpha', addr1: String(data.addr1).trim().slice(0, 150), addr2: String(data.addr2).trim().slice(0, 150), map1: maps[0], map2: maps[1], freeFrom: Number(data.freeFrom) || 0, bundle: { n: Math.max(0, Math.min(10, Number(data.bn) || 0)), pct: Math.max(0, Math.min(50, Number(data.bp) || 0)) }, lowQ: Math.max(0, Number(data.lowQ) || 0), refPct: Math.max(0, Math.min(50, Number(data.refPct) || 0)), insideFee: Number(data.insideFee), outsideFee: Number(data.outsideFee), cityKm: Math.max(0, Math.min(50, Number(data.cityKm) || 0)), ntfy1: String(data.ntfy1 || '').replace(/[^\w-]/g, '').slice(0, 60), ntfy2: String(data.ntfy2 || '').replace(/[^\w-]/g, '').slice(0, 60), whatsapp: data.whatsapp, whatsapp2: data.whatsapp2 }; }, 'تم حفظ الإعدادات');
   }
 });
 window.addEventListener('hashchange', () => { ui.error = ''; ui.confirm = ''; if (location.hash !== '#cart') ui.done = null; render(); scrollTo(0, 0); });

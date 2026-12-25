@@ -212,3 +212,5 @@ body.hasnav.hascart{padding-bottom:150px}
 .brow.k-vip{border-color:#C9962D;background:#FFF9E8}
 .brow.k-super{border-color:#3B2A1A;background:#F6EFE3}
 .brow .primary{min-height:40px;padding:6px 16px;flex:0 0 auto}
+
+.bsel{flex-direction:column;gap:2px;min-height:64px}.bsel small{font-size:12px;opacity:.8;font-weight:400}
