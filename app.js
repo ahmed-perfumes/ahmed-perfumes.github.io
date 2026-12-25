@@ -480,10 +480,27 @@ function watchOrders() {
 let audio = null;
 const unlockAudio = () => { try { audio ||= new AudioContext(); audio.resume(); } catch {} };
 document.addEventListener('click', unlockAudio);
+let alarmTimer = null, unseen = 0, wake = null, watching = false;
+function bannerHtml() {
+  return `${unseen ? `<div class="error" role="alert"><b>🔔 ${unseen} طلب جديد لم تراجعه</b><div><button class="primary" data-act="ack">✅ تم الاطلاع (إيقاف الصوت)</button></div></div>` : ''}
+    <button type="button" data-act="watchMode" class="${watching ? 'primary' : ''}">👁️ وضع المراقبة ${watching ? 'يعمل ✓ (اضغط للإيقاف)' : '— يُبقي الشاشة مفتوحة وينبّه بصوت متكرر'}</button>${watching ? '<div class="muted">اترك هذه الصفحة مفتوحة على شاشة الهاتف ولا تُغلق المتصفح.</div>' : ''}`;
+}
+const paintBanner = () => { const e = document.getElementById('obanner'); if (e) e.innerHTML = bannerHtml(); };
+function stopAlarm() { clearInterval(alarmTimer); alarmTimer = null; unseen = 0; document.title = 'عطور أحمد المركزة'; paintBanner(); }
+async function wakeOn() { try { wake = await navigator.wakeLock?.request('screen'); } catch { wake = null; } }
+document.addEventListener('visibilitychange', () => { if (watching && document.visibilityState === 'visible') wakeOn(); });
+function sysNote(o) {
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    navigator.serviceWorker?.ready.then(r => r.showNotification('🔔 طلب جديد #' + o.n, { body: o.name + ' · ' + (o.place || ''), tag: 'order', renotify: true, requireInteraction: true, vibrate: [300, 150, 300], icon: 'icon-192.png', dir: 'rtl', lang: 'ar' }));
+  } catch {}
+}
 function alertOrder(o) {
+  unseen++;
   toast('🔔 طلب جديد رقم ' + o.n + ' من ' + o.name);
-  document.title = '🔔 طلب جديد ' + o.n;
-  chime();
+  document.title = '(' + unseen + ') 🔔 طلب جديد';
+  chime(); sysNote(o); paintBanner();
+  if (!alarmTimer) alarmTimer = setInterval(() => { if (unseen) chime(); else stopAlarm(); }, 6000);
 }
 function chime() {
   try { navigator.vibrate?.([300, 150, 300]); } catch {}
@@ -1779,6 +1796,7 @@ function adminPage() {
       <div id="report">${reportBody()}</div></section>
     <section class="panel"><h2>⭐ تقييمات الزبائن</h2><div id="revs">${revsList()}</div></section>
     <section class="panel"><h2>الطلبات</h2>
+      <div id="obanner">${bannerHtml()}</div>
       <div class="chips" id="obr">${obrChips()}</div>
       <input type="search" id="oq" placeholder="ابحث برقم الطلب أو الاسم أو الهاتف" aria-label="ابحث في الطلبات" value="${esc(ui.oq)}">
       <div id="olist">${orderList()}</div></section>
@@ -1990,15 +2008,25 @@ const actions = {
   amore: () => { ui.alimit += 30; render(); },
   tier: id => { ui.tier = id; ui.limit = 18; render(); },
   ntfyTest: () => {
-    const st = catalog.settings, b = branchInfo().find(x => String(st['ntfy' + x.i] || '').trim()), out = [];
-    if (!b) return toast('لا توجد قناة محفوظة. اكتب اسم القناة واضغط حفظ الإعدادات.', true);
-    const t = String(st['ntfy' + b.i]).replace(/[^\w-]/g, ''), U = 'https://ntfy.sh/' + t + '/publish?';
-    const J = m => JSON.stringify({ topic: t, message: m, title: 'عطور أحمد المركزة', priority: 4, tags: ['bell'] });
-    setTimeout(() => fetch('https://ntfy.sh/', { method: 'POST', mode: 'no-cors', body: J('A: POST JSON') }).catch(() => {}), 0);
-    setTimeout(() => { new Image().src = U + new URLSearchParams({ message: 'B: صورة GET' }); }, 1500);
-    setTimeout(() => { try { navigator.sendBeacon('https://ntfy.sh/' + t, 'C: sendBeacon'); } catch {} }, 3000);
-    setTimeout(() => fetch('https://ntfy.sh/' + t, { method: 'POST', body: 'D: POST مع ترويسات', headers: { Priority: 'high', Tags: 'bell' } }).catch(() => {}), 4500);
-    toast('أُرسلت 4 تنبيهات (A B C D) إلى ' + t + ' · أخبرني أيها وصل');
+    const st = catalog.settings, L = branchInfo().map(b => [brShort(b.name), String(st['ntfy' + b.i] || '').replace(/[^\w-]/g, '')]).filter(x => x[1]);
+    if (!L.length) return toast('لا توجد قناة محفوظة. اكتب اسم القناة واضغط حفظ الإعدادات.', true);
+    L.forEach(([nm, t], k) => {
+      const U = 'https://ntfy.sh/' + t + '/publish?', d = k * 7000;
+      setTimeout(() => fetch('https://ntfy.sh/', { method: 'POST', mode: 'no-cors', body: JSON.stringify({ topic: t, message: nm + ' A: POST JSON', title: 'عطور أحمد المركزة', priority: 4, tags: ['bell'] }) }).catch(() => {}), d);
+      setTimeout(() => { new Image().src = U + new URLSearchParams({ message: nm + ' B: صورة GET' }); }, d + 1500);
+      setTimeout(() => { try { navigator.sendBeacon('https://ntfy.sh/' + t, nm + ' C: sendBeacon'); } catch {} }, d + 3000);
+      setTimeout(() => fetch('https://ntfy.sh/' + t, { method: 'POST', body: nm + ' D: POST مع ترويسات', headers: { Priority: 'high', Tags: 'bell' } }).catch(() => {}), d + 4500);
+    });
+    toast('أُرسلت تنبيهات A B C D إلى: ' + L.map(x => x[0] + ' (' + x[1] + ')').join(' و ') + '. انتظر 15 ثانية.');
+  },
+  ack: () => stopAlarm(),
+  watchMode: async () => {
+    watching = !watching; unlockAudio();
+    if (watching) {
+      try { if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission(); } catch {}
+      await wakeOn(); chime(); toast(wake ? 'وضع المراقبة يعمل: الشاشة تبقى مفتوحة' : 'وضع المراقبة يعمل (هذا المتصفح لا يدعم إبقاء الشاشة مفتوحة، أوقف قفل الشاشة التلقائي من إعدادات الهاتف)');
+    } else { try { wake?.release(); } catch {} wake = null; }
+    paintBanner();
   },
   branchPick: id => { form.branch = String(id); ui.error = ''; render(); },
   zone: id => { form.zone = id; if (id === 'in' && !form.gov) form.gov = 'صلاح الدين'; ui.error = ''; render(); },
