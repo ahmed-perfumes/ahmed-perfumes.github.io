@@ -1823,6 +1823,7 @@ function adminPage() {
       <label>أجور داخل بلد<input name="insideFee" type="number" min="0" required value="${esc(st.insideFee)}"></label>
       <label>قناة تنبيه الفرع الأول (أحمد) في تطبيق ntfy، حروف إنجليزية وأرقام فقط<input name="ntfy1" dir="ltr" maxlength="60" placeholder="مثال: ahp-k7x2m9" value="${esc(st.ntfy1 || '')}"></label>
       <label>قناة تنبيه الفرع الثاني (راجي)<input name="ntfy2" dir="ltr" maxlength="60" placeholder="مثال: ahp-q4w8z1" value="${esc(st.ntfy2 || '')}"></label>
+      <button type="button" data-act="ntfyTest">🔔 أرسل تنبيهاً تجريبياً للفرعين (بعد الحفظ)</button>
       <label>أجور الأطراف والمحافظات<input name="outsideFee" type="number" min="0" required value="${esc(st.outsideFee)}"></label>
       <label>حدود مدينة بلد بالكيلومتر (من مركز المدينة). من يختار «داخل بلد» يجب أن يحدد موقعه، وإن كان أبعد من هذا الرقم تُحسب عليه أجرة الأطراف. (0 = إيقاف التحقق)<input name="cityKm" type="number" min="0" max="50" step="0.5" value="${esc(st.cityKm == null ? 5 : st.cityKm)}"></label>
       <label>واتساب الفرع الثاني (راجي) بالصيغة الدولية<input name="whatsapp" dir="ltr" required pattern="964[0-9]{10}" value="${esc(st.whatsapp)}"></label>
@@ -1988,6 +1989,16 @@ const actions = {
   more: () => { ui.limit += 18; render(); },
   amore: () => { ui.alimit += 30; render(); },
   tier: id => { ui.tier = id; ui.limit = 18; render(); },
+  ntfyTest: () => {
+    const st = catalog.settings, out = [];
+    branchInfo().forEach(b => {
+      const t = String(st['ntfy' + b.i] || '').replace(/[^\w-]/g, '');
+      if (!t) return out.push(brShort(b.name) + ': لا توجد قناة محفوظة');
+      fetch('https://ntfy.sh/' + t + '/publish?' + new URLSearchParams({ title: 'عطور أحمد المركزة', message: '🔔 تنبيه تجريبي للفرع ' + brShort(b.name), priority: 'high', tags: 'bell' }), { mode: 'no-cors' }).catch(() => {});
+      out.push(brShort(b.name) + ': أُرسل إلى ' + t);
+    });
+    toast(out.join(' | '));
+  },
   branchPick: id => { form.branch = String(id); ui.error = ''; render(); },
   zone: id => { form.zone = id; if (id === 'in' && !form.gov) form.gov = 'صلاح الدين'; ui.error = ''; render(); },
   order,
