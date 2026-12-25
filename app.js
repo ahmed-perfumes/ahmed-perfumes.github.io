@@ -456,6 +456,7 @@ function recordOrder(o) {
 }
 
 function watchOrders() {
+  if (user && watching) wakeOn();
   if (stopOrders) stopOrders();
   stopOrders = null; orders = null; ordersError = false; ui.edit = null;
   if (!user) return;
@@ -472,9 +473,12 @@ function watchOrders() {
 let audio = null;
 const unlockAudio = () => { try { audio ||= new AudioContext(); audio.resume(); } catch {} };
 document.addEventListener('click', unlockAudio);
-let alarmTimer = null, unseen = 0, wake = null, watching = false;
+let alarmTimer = null, unseen = 0, wake = null, watching = !!store.get('watch');
+const myBr = () => String(store.get('myBranch') || 'all');
+function mineOrder(o) { const m = myBr(); if (m === 'all') return true; const nm = brShort((branchInfo().find(b => String(b.i) === m) || {}).name || ''), ob = brOf(o); return !ob || ob === nm; }
 function bannerHtml() {
   return `${unseen ? `<div class="error" role="alert"><b>🔔 ${unseen} طلب جديد لم تراجعه</b><div><button class="primary" data-act="ack">✅ تم الاطلاع (إيقاف الصوت)</button></div></div>` : ''}
+    <div class="muted">نبّهني بطلبات:</div><div class="chips">${[['all', 'كل الفروع'], ...branchInfo().map(b => [String(b.i), 'فرع ' + brShort(b.name) + ' فقط'])].map(([k, n]) => `<button type="button" data-act="myBr" data-id="${k}" class="${myBr() === k ? 'primary' : ''}" aria-pressed="${myBr() === k}">${esc(n)}</button>`).join('')}</div>
     <button type="button" data-act="watchMode" class="${watching ? 'primary' : ''}">👁️ وضع المراقبة ${watching ? 'يعمل ✓ (اضغط للإيقاف)' : '— يُبقي الشاشة مفتوحة وينبّه بصوت متكرر'}</button>${watching ? '<div class="muted">اترك هذه الصفحة مفتوحة على شاشة الهاتف ولا تُغلق المتصفح.</div>' : ''}`;
 }
 const paintBanner = () => { const e = document.getElementById('obanner'); if (e) e.innerHTML = bannerHtml(); };
@@ -489,6 +493,7 @@ function sysNote(o) {
   } catch {}
 }
 function alertOrder(o) {
+  if (!mineOrder(o)) return;
   unseen++;
   toast('🔔 طلب جديد رقم ' + o.n + ' من ' + o.name);
   document.title = '(' + unseen + ') 🔔 طلب جديد';
@@ -1997,6 +2002,16 @@ const actions = {
   more: () => { ui.limit += 18; render(); },
   amore: () => { ui.alimit += 30; render(); },
   tier: id => { ui.tier = id; ui.limit = 18; render(); },
+  ack: () => stopAlarm(),
+  myBr: id => { store.set('myBranch', id); toast(id === 'all' ? 'ستصلك تنبيهات كل الفروع' : 'ستصلك تنبيهات هذا الفرع فقط'); paintBanner(); },
+  watchMode: async () => {
+    watching = !watching; store.set('watch', watching ? 1 : 0); unlockAudio();
+    if (watching) {
+      try { if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission(); } catch {}
+      await wakeOn(); chime(); toast(wake ? 'وضع المراقبة يعمل: الشاشة تبقى مفتوحة' : 'وضع المراقبة يعمل (هذا المتصفح لا يدعم إبقاء الشاشة مفتوحة، أوقف قفل الشاشة التلقائي من إعدادات الهاتف)');
+    } else { try { wake?.release(); } catch {} wake = null; }
+    paintBanner();
+  },
   branchPick: id => { form.branch = String(id); ui.error = ''; render(); },
   zone: id => { form.zone = id; if (id === 'in' && !form.gov) form.gov = 'صلاح الدين'; ui.error = ''; render(); },
   order,
