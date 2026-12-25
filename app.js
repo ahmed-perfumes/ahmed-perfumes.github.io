@@ -345,7 +345,7 @@ function ntfyOrder(o) {
     const st = catalog.settings, topic = String(st['ntfy' + o.branch] || '').replace(/[^\w-]/g, '').slice(0, 60);
     if (!topic || !o.n) return;
     const msg = '🔔 طلب جديد #' + o.n + ' · ' + money(o.all) + (inCity(o) ? ' (عدا التوصيل)' : '') + ' · ' + o.place + ' · ' + brShort((branchInfo().find(b => String(b.i) === String(o.branch)) || {}).name || '');
-    fetch('https://ntfy.sh/' + topic + '/publish?' + new URLSearchParams({ title: 'عطور أحمد المركزة', message: msg, priority: 'high', tags: 'bell' }), { mode: 'no-cors', keepalive: true }).catch(() => {});
+    fetch('https://ntfy.sh/', { method: 'POST', mode: 'no-cors', keepalive: true, body: JSON.stringify({ topic, title: 'عطور أحمد المركزة', message: msg, priority: 4, tags: ['bell'] }) }).catch(() => {});
   } catch {}
 }
 const inFeeTxt = () => 'تُدفع للمندوب عند الاستلام (داخل بلد ' + money(catalog.settings.insideFee) + ' تقريباً)';
@@ -1993,8 +1993,11 @@ const actions = {
     const st = catalog.settings, b = branchInfo().find(x => String(st['ntfy' + x.i] || '').trim()), out = [];
     if (!b) return toast('لا توجد قناة محفوظة. اكتب اسم القناة واضغط حفظ الإعدادات.', true);
     const t = String(st['ntfy' + b.i]).replace(/[^\w-]/g, ''), U = 'https://ntfy.sh/' + t + '/publish?';
-    const V = [['A', { message: 'A رسالة فقط' }], ['B', { message: 'B مع عنوان', title: 'Ahmed Perfumes' }], ['C', { message: 'C مع أولوية', priority: '4', tags: 'bell' }], ['D', { message: 'D 🔔 مع عنوان عربي', title: 'عطور أحمد المركزة', priority: 'high', tags: 'bell' }]];
-    V.forEach(([k, q], n) => setTimeout(() => { fetch(U + new URLSearchParams(q), { mode: 'no-cors' }).catch(() => {}); }, n * 1500));
+    const J = m => JSON.stringify({ topic: t, message: m, title: 'عطور أحمد المركزة', priority: 4, tags: ['bell'] });
+    setTimeout(() => fetch('https://ntfy.sh/', { method: 'POST', mode: 'no-cors', body: J('A: POST JSON') }).catch(() => {}), 0);
+    setTimeout(() => { new Image().src = U + new URLSearchParams({ message: 'B: صورة GET' }); }, 1500);
+    setTimeout(() => { try { navigator.sendBeacon('https://ntfy.sh/' + t, 'C: sendBeacon'); } catch {} }, 3000);
+    setTimeout(() => fetch('https://ntfy.sh/' + t, { method: 'POST', body: 'D: POST مع ترويسات', headers: { Priority: 'high', Tags: 'bell' } }).catch(() => {}), 4500);
     toast('أُرسلت 4 تنبيهات (A B C D) إلى ' + t + ' · أخبرني أيها وصل');
   },
   branchPick: id => { form.branch = String(id); ui.error = ''; render(); },
