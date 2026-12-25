@@ -478,13 +478,14 @@ function bannerHtml() {
     <button type="button" data-act="watchMode" class="${watching ? 'primary' : ''}">👁️ وضع المراقبة ${watching ? 'يعمل ✓ (اضغط للإيقاف)' : '— يُبقي الشاشة مفتوحة وينبّه بصوت متكرر'}</button>${watching ? '<div class="muted">اترك هذه الصفحة مفتوحة على شاشة الهاتف ولا تُغلق المتصفح.</div>' : ''}`;
 }
 const paintBanner = () => { const e = document.getElementById('obanner'); if (e) e.innerHTML = bannerHtml(); };
-function stopAlarm() { clearInterval(alarmTimer); alarmTimer = null; unseen = 0; document.title = 'عطور أحمد المركزة'; paintBanner(); }
+function stopAlarm() { clearInterval(alarmTimer); alarmTimer = null; unseen = 0; try { navigator.serviceWorker?.ready.then(r => r.getNotifications({ tag: 'order' }).then(l => l.forEach(n => n.close()))); } catch {} document.title = 'عطور أحمد المركزة'; paintBanner(); }
 async function wakeOn() { try { wake = await navigator.wakeLock?.request('screen'); } catch { wake = null; } }
+try { navigator.serviceWorker?.addEventListener('message', ev => { if (ev.data?.type === 'ack') stopAlarm(); }); } catch {}
 document.addEventListener('visibilitychange', () => { if (watching && document.visibilityState === 'visible') wakeOn(); });
 function sysNote(o) {
   try {
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    navigator.serviceWorker?.ready.then(r => r.showNotification('🔔 طلب جديد #' + o.n, { body: o.name + ' · ' + (o.place || ''), tag: 'order', renotify: true, requireInteraction: true, vibrate: [300, 150, 300], icon: 'icon-192.png', dir: 'rtl', lang: 'ar' }));
+    navigator.serviceWorker?.ready.then(r => r.showNotification('🔔 طلب جديد #' + o.n, { body: o.name + ' · ' + (o.place || ''), tag: 'order', renotify: true, requireInteraction: true, vibrate: [300, 150, 300], actions: [{ action: 'ack', title: '🔕 إيقاف الصوت' }], icon: 'icon-192.png', dir: 'rtl', lang: 'ar' }));
   } catch {}
 }
 function alertOrder(o) {

@@ -21,5 +21,10 @@ self.addEventListener('push', e => {
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
+  // زر «إيقاف الصوت» في إشعار الطلب الجديد: يوقف المنبّه في صفحة الإدارة دون فتحها
+  if (e.action === 'ack' || e.notification.tag === 'order' && e.action === 'ack') {
+    e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(l => l.forEach(c => c.postMessage({ type: 'ack' }))));
+    return;
+  }
   e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(l => l.length ? l[0].focus() : clients.openWindow('./')));
 });
