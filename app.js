@@ -340,14 +340,6 @@ const BALAD = [34.0167, 44.1467];
 const inCity = o => o.place === 'داخل بلد' && !Number(o.fee) && !o.free;
 const brShort = name => (String(name).match(/\((.*?)\)/) || [, name])[1];
 const brOf = o => (String(o.address || '').match(/🏬 الفرع: (.+)/) || [])[1] || '';
-function ntfyOrder(o) {
-  try {
-    const st = catalog.settings, topic = String(st['ntfy' + o.branch] || '').replace(/[^\w-]/g, '').slice(0, 60);
-    if (!topic || !o.n) return;
-    const msg = '🔔 طلب جديد #' + o.n + ' · ' + money(o.all) + (inCity(o) ? ' (عدا التوصيل)' : '') + ' · ' + o.place + ' · ' + brShort((branchInfo().find(b => String(b.i) === String(o.branch)) || {}).name || '');
-    fetch('https://ntfy.sh/', { method: 'POST', mode: 'no-cors', keepalive: true, body: JSON.stringify({ topic, title: 'عطور أحمد المركزة', message: msg, priority: 4, tags: ['bell'] }) }).catch(() => {});
-  } catch {}
-}
 const inFeeTxt = () => 'تُدفع للمندوب عند الاستلام (داخل بلد ' + money(catalog.settings.insideFee) + ' تقريباً)';
 const cityKm = () => { const v = catalog.settings.cityKm; return v == null ? 5 : Math.max(0, Number(v) || 0); };
 const locXY = () => { const m = (form.loc || '').match(/[?&]q=(-?[\d.]+),(-?[\d.]+)$/); return m ? [Number(m[1]), Number(m[2])] : null; };
@@ -437,7 +429,7 @@ async function order() {
   const done = { name: form.name.trim(), phone, place: form.zone === 'in' ? 'داخل بلد' : 'محافظة ' + form.gov, address: (form.gov + ' - ' + form.area.trim().slice(0, 150) + '\nأقرب نقطة دالة: ' + form.near.trim().slice(0, 120)) + (locUrl() ? '\n📍 ' + locUrl() : '') + (locXY() ? '\n📏 يبعد ' + distKm(locXY()).toFixed(1) + ' كم عن مركز بلد' : '') + '\n🏬 الفرع: ' + brShort((branchInfo().find(b => String(b.i) === String(form.branch)) || {}).name || ''), branch: form.branch, lines: lines(), ...t, code: [ui.code?.code, t.bdisc ? 'عرض الباقة' : ''].filter(Boolean).join(' + ') };
   if (!DEMO) {
     ui.sending = true; render();
-    try { done.n = await recordOrder(done); store.set('lastOrder', done.n); if (ui.code?.ref) store.set('refUsed', 1); ntfyOrder(done); tracking.n = done.n; tracking.result = ''; cart = {}; store.set('cart', cart); ui.code = null; ui.codeMsg = ''; }
+    try { done.n = await recordOrder(done); store.set('lastOrder', done.n); if (ui.code?.ref) store.set('refUsed', 1); tracking.n = done.n; tracking.result = ''; cart = {}; store.set('cart', cart); ui.code = null; ui.codeMsg = ''; }
     catch (e) {
       console.error(e); // يبقى الطلب عبر واتساب ممكناً حتى لو تعذر تسجيله
       if (e?.code === 'permission-denied') { ui.sending = false; ui.error = 'تعذّر قبول طلبك حالياً. يرجى التواصل مع المتجر.'; return render(); }
@@ -1839,9 +1831,6 @@ function adminPage() {
       <label>كود الإحالة: نسبة خصم الصديق % (0 = إيقاف)<input name="refPct" type="number" min="0" max="50" value="${esc(st.refPct || 0)}"></label>
       <label>نبّهني عندما تقل كمية العطر عن (0 = إيقاف)<input name="lowQ" type="number" min="0" value="${esc(st.lowQ == null ? 3 : st.lowQ)}"></label>
       <label>أجور داخل بلد<input name="insideFee" type="number" min="0" required value="${esc(st.insideFee)}"></label>
-      <label>قناة تنبيه الفرع الأول (أحمد) في تطبيق ntfy، حروف إنجليزية وأرقام فقط<input name="ntfy1" dir="ltr" maxlength="60" placeholder="مثال: ahp-k7x2m9" value="${esc(st.ntfy1 || '')}"></label>
-      <label>قناة تنبيه الفرع الثاني (راجي)<input name="ntfy2" dir="ltr" maxlength="60" placeholder="مثال: ahp-q4w8z1" value="${esc(st.ntfy2 || '')}"></label>
-      <button type="button" data-act="ntfyTest">🔔 أرسل تنبيهاً تجريبياً للفرعين (بعد الحفظ)</button>
       <label>أجور الأطراف والمحافظات<input name="outsideFee" type="number" min="0" required value="${esc(st.outsideFee)}"></label>
       <label>حدود مدينة بلد بالكيلومتر (من مركز المدينة). من يختار «داخل بلد» يجب أن يحدد موقعه، وإن كان أبعد من هذا الرقم تُحسب عليه أجرة الأطراف. (0 = إيقاف التحقق)<input name="cityKm" type="number" min="0" max="50" step="0.5" value="${esc(st.cityKm == null ? 5 : st.cityKm)}"></label>
       <label>واتساب الفرع الثاني (راجي) بالصيغة الدولية<input name="whatsapp" dir="ltr" required pattern="964[0-9]{10}" value="${esc(st.whatsapp)}"></label>
@@ -2007,27 +1996,6 @@ const actions = {
   more: () => { ui.limit += 18; render(); },
   amore: () => { ui.alimit += 30; render(); },
   tier: id => { ui.tier = id; ui.limit = 18; render(); },
-  ntfyTest: () => {
-    const st = catalog.settings, L = branchInfo().map(b => [brShort(b.name), String(st['ntfy' + b.i] || '').replace(/[^\w-]/g, '')]).filter(x => x[1]);
-    if (!L.length) return toast('لا توجد قناة محفوظة. اكتب اسم القناة واضغط حفظ الإعدادات.', true);
-    L.forEach(([nm, t], k) => {
-      const U = 'https://ntfy.sh/' + t + '/publish?', d = k * 7000;
-      setTimeout(() => fetch('https://ntfy.sh/', { method: 'POST', mode: 'no-cors', body: JSON.stringify({ topic: t, message: nm + ' A: POST JSON', title: 'عطور أحمد المركزة', priority: 4, tags: ['bell'] }) }).catch(() => {}), d);
-      setTimeout(() => { new Image().src = U + new URLSearchParams({ message: nm + ' B: صورة GET' }); }, d + 1500);
-      setTimeout(() => { try { navigator.sendBeacon('https://ntfy.sh/' + t, nm + ' C: sendBeacon'); } catch {} }, d + 3000);
-      setTimeout(() => fetch('https://ntfy.sh/' + t, { method: 'POST', body: nm + ' D: POST مع ترويسات', headers: { Priority: 'high', Tags: 'bell' } }).catch(() => {}), d + 4500);
-    });
-    toast('أُرسلت تنبيهات A B C D إلى: ' + L.map(x => x[0] + ' (' + x[1] + ')').join(' و ') + '. انتظر 15 ثانية.');
-  },
-  ack: () => stopAlarm(),
-  watchMode: async () => {
-    watching = !watching; unlockAudio();
-    if (watching) {
-      try { if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission(); } catch {}
-      await wakeOn(); chime(); toast(wake ? 'وضع المراقبة يعمل: الشاشة تبقى مفتوحة' : 'وضع المراقبة يعمل (هذا المتصفح لا يدعم إبقاء الشاشة مفتوحة، أوقف قفل الشاشة التلقائي من إعدادات الهاتف)');
-    } else { try { wake?.release(); } catch {} wake = null; }
-    paintBanner();
-  },
   branchPick: id => { form.branch = String(id); ui.error = ''; render(); },
   zone: id => { form.zone = id; if (id === 'in' && !form.gov) form.gov = 'صلاح الدين'; ui.error = ''; render(); },
   order,
@@ -2345,7 +2313,7 @@ view.addEventListener('submit', async e => {
   if (f.id === 'settings') {
     const maps = [data.map1, data.map2].map(x => String(x || '').trim());
     if (maps.some(m => m && !/^https:\/\/\S{6,400}$/.test(m))) return toast('رابط الخريطة يجب أن يبدأ بـ https', true);
-    save(c => { c.settings = { ...c.settings, sort: data.sort === 'manual' ? 'manual' : 'alpha', addr1: String(data.addr1).trim().slice(0, 150), addr2: String(data.addr2).trim().slice(0, 150), map1: maps[0], map2: maps[1], freeFrom: Number(data.freeFrom) || 0, bundle: { n: Math.max(0, Math.min(10, Number(data.bn) || 0)), pct: Math.max(0, Math.min(50, Number(data.bp) || 0)) }, lowQ: Math.max(0, Number(data.lowQ) || 0), refPct: Math.max(0, Math.min(50, Number(data.refPct) || 0)), insideFee: Number(data.insideFee), outsideFee: Number(data.outsideFee), cityKm: Math.max(0, Math.min(50, Number(data.cityKm) || 0)), ntfy1: String(data.ntfy1 || '').replace(/[^\w-]/g, '').slice(0, 60), ntfy2: String(data.ntfy2 || '').replace(/[^\w-]/g, '').slice(0, 60), whatsapp: data.whatsapp, whatsapp2: data.whatsapp2 }; }, 'تم حفظ الإعدادات');
+    save(c => { c.settings = { ...c.settings, sort: data.sort === 'manual' ? 'manual' : 'alpha', addr1: String(data.addr1).trim().slice(0, 150), addr2: String(data.addr2).trim().slice(0, 150), map1: maps[0], map2: maps[1], freeFrom: Number(data.freeFrom) || 0, bundle: { n: Math.max(0, Math.min(10, Number(data.bn) || 0)), pct: Math.max(0, Math.min(50, Number(data.bp) || 0)) }, lowQ: Math.max(0, Number(data.lowQ) || 0), refPct: Math.max(0, Math.min(50, Number(data.refPct) || 0)), insideFee: Number(data.insideFee), outsideFee: Number(data.outsideFee), cityKm: Math.max(0, Math.min(50, Number(data.cityKm) || 0)), whatsapp: data.whatsapp, whatsapp2: data.whatsapp2 }; }, 'تم حفظ الإعدادات');
   }
 });
 window.addEventListener('hashchange', () => { ui.error = ''; ui.confirm = ''; if (location.hash !== '#cart') ui.done = null; render(); scrollTo(0, 0); });
