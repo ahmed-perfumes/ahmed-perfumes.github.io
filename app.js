@@ -201,8 +201,9 @@ function totals() {
   const cdisc = ui.code ? Math.round((sub - bdisc) * ui.code.pct / 100 / 250) * 250 : 0;
   const disc = bdisc + cdisc, after = sub - disc;
   const free = Number(st.freeFrom) > 0 && after >= Number(st.freeFrom);
-  const fee = !form.zone || !sub || free ? 0 : form.zone === 'in' ? st.insideFee : st.outsideFee;
-  return { sub, disc, bdisc, cdisc, units, fee, free, all: after + fee };
+  const inCity = form.zone === 'in' && !!sub && !free;
+  const fee = !form.zone || !sub || free || form.zone === 'in' ? 0 : st.outsideFee;
+  return { sub, disc, bdisc, cdisc, units, fee, free, inCity, all: after + fee };
 }
 function changeQty(id, d) {
   const pr = product(id);
@@ -334,6 +335,22 @@ setInterval(() => { if (catalog && isOpen() !== wasOpen && !document.activeEleme
 // ---------- موقع الزبون ----------
 const mapLink = /https:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|maps\.google\.com|(www\.)?google\.(com|iq)\/maps)[^\s<"]*/;
 const locUrl = () => (form.loc || '').match(mapLink)?.[0] || '';
+const BALAD = [34.0167, 44.1467];
+// داخل بلد: أجرة التوصيل لا تُجمع على المبلغ، بل يدفعها الزبون للمندوب عند الاستلام
+const inCity = o => o.place === 'داخل بلد' && !Number(o.fee) && !o.free;
+const inFeeTxt = () => 'تُدفع للمندوب عند الاستلام (داخل بلد ' + money(catalog.settings.insideFee) + ' تقريباً)';
+const cityKm = () => { const v = catalog.settings.cityKm; return v == null ? 5 : Math.max(0, Number(v) || 0); };
+const locXY = () => { const m = (form.loc || '').match(/[?&]q=(-?[\d.]+),(-?[\d.]+)$/); return m ? [Number(m[1]), Number(m[2])] : null; };
+const distKm = ([a, b]) => { const r = x => x * Math.PI / 180, dA = r(a - BALAD[0]), dB = r(b - BALAD[1]), h = Math.sin(dA / 2) ** 2 + Math.cos(r(BALAD[0])) * Math.cos(r(a)) * Math.sin(dB / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
+// إن كان الموقع المحدد خارج حدود المدينة يُحوَّل الطلب تلقائياً إلى أجرة الأطراف
+function zoneCheck() {
+  const xy = locXY(), lim = cityKm();
+  if (form.zone !== 'in' || !lim || !xy) return true;
+  const d = distKm(xy);
+  if (d <= lim) return true;
+  form.zone = 'out'; ui.error = '📍 موقعك يبعد نحو ' + d.toFixed(1) + ' كم عن مركز بلد، وهو خارج حدود المدينة. صارت المنطقة «أطراف بلد والمحافظات» بأجرة ' + money(catalog.settings.outsideFee) + '.';
+  return false;
+}
 function locationBox() {
   const coords = locUrl().match(/[?&]q=(-?[\d.]+),(-?[\d.]+)$/);
   return `<div><b>موقعك على خريطة Google (اختياري)</b>
@@ -350,14 +367,14 @@ function waLink(order, number) {
     '', 'تفاصيل الطلب محفوظة في نظام المتجر. أرجو تأكيد الطلب وتوصيله.'].join('\n'));
   const msg = ['طلب جديد' + (order.n ? ' رقم ' + order.n : '') + ' - عطور أحمد المركزة', 'الاسم: ' + order.name, 'الهاتف: ' + order.phone, 'المنطقة: ' + order.place, 'العنوان: ' + order.address, '',
     ...order.lines.map(l => `- ${l.name} (${l.sec}) × ${l.qty} = ${money(l.total)}`), '',
-    'العطور: ' + money(order.sub), ...(order.disc ? ['خصم ' + order.code + ': -' + money(order.disc)] : []), 'التوصيل: ' + money(order.fee) + (order.free ? ' (مجاني)' : ''), 'المجموع: ' + money(order.all)].join('\n');
+    'العطور: ' + money(order.sub), ...(order.disc ? ['خصم ' + order.code + ': -' + money(order.disc)] : []), 'التوصيل: ' + (inCity(order) ? inFeeTxt() : money(order.fee) + (order.free ? ' (مجاني)' : '')), (inCity(order) ? 'المجموع (عدا أجور التوصيل): ' : 'المجموع: ') + money(order.all)].join('\n');
   return chat(number) + '?text=' + encodeURIComponent(msg + '\n\n' + branches().map(([name, n]) => name + ': ' + local(n)).join('\n'));
 }
 function cartPage() {
   if (ui.done) {
     const o = ui.done;
     return `<div class="panel center"><h1>شكراً ${esc(o.name)}</h1>${o.n ? `<div class="total big" style="justify-content:center">رقم طلبك: ${o.n}</div>` : ''}<div>طلبك إلى ${esc(o.place)} بمبلغ ${money(o.all)}، والدفع عند الاستلام.</div>
-      <div>${o.lines.map(l => `<div>- ${esc(l.name)} (${esc(l.sec)}) × ${l.qty} = ${money(l.total)}</div>`).join('')}${o.disc ? `<div>خصم ${esc(o.code)}: -${money(o.disc)}</div>` : ''}<div>التوصيل: ${o.free ? 'مجاني' : money(o.fee)}</div></div>
+      <div>${o.lines.map(l => `<div>- ${esc(l.name)} (${esc(l.sec)}) × ${l.qty} = ${money(l.total)}</div>`).join('')}${o.disc ? `<div>خصم ${esc(o.code)}: -${money(o.disc)}</div>` : ''}<div>التوصيل: ${o.free ? 'مجاني' : inCity(o) ? inFeeTxt() : money(o.fee)}</div></div>
       <div class="note">${o.n ? 'وصلنا طلبك ✅ ' : ''}اختر <b>أحد الفرعين</b> أدناه وسيفتح واتساب، ثم اضغط <b>إرسال</b> هناك حتى نتواصل معك بسرعة.</div>
       <p>أرسل طلبك إلى <b>أحد</b> الفرعين:</p><div class="row">${waButtons('إرسال إلى', n => waLink(o, n))}</div>
       ${o.n ? refBox(o.phone) : ''}
@@ -372,16 +389,16 @@ function cartPage() {
     ${t.bdisc ? `<div class="total"><span>🎁 عرض ${Number(st.bundle.n)} عطور (${Number(st.bundle.pct)}%)</span><span>-${money(t.bdisc)}</span></div>` : ''}
     ${t.cdisc ? `<div class="total"><span>خصم ${esc(ui.code.code)} (${ui.code.pct}%)</span><span>-${money(t.cdisc)}</span></div>` : ''}
     ${Number(st.bundle?.n) > 1 && Number(st.bundle?.pct) > 0 && t.sub && t.units < Number(st.bundle.n) ? `<div class="note">🎁 أضف ${Number(st.bundle.n) - t.units} عطراً آخر لتحصل على خصم ${Number(st.bundle.pct)}% على الطلب كله</div>` : ''}
-    <div class="total"><span>أجور التوصيل</span><span>${t.free ? 'مجاني 🎉' : form.zone ? money(t.fee) : 'حسب المنطقة'}</span></div>
+    <div class="total"><span>أجور التوصيل</span><span>${t.free ? 'مجاني 🎉' : t.inCity ? 'تُدفع للمندوب عند الاستلام (داخل بلد ' + money(st.insideFee) + ' تقريباً)' : form.zone ? money(t.fee) : 'حسب المنطقة'}</span></div>
     ${Number(st.freeFrom) > 0 && !t.free && t.sub ? `<div class="note">🚚 أضف ${money(Number(st.freeFrom) - (t.sub - t.disc))} ليصير التوصيل مجاني<div style="height:8px;border-radius:6px;background:#0002;overflow:hidden;margin-top:6px"><i style="display:block;height:100%;width:${Math.max(4, Math.min(100, Math.round((t.sub - t.disc) * 100 / Number(st.freeFrom))))}%;background:#96691F"></i></div></div>` : ''}
     <div class="row"><input class="grow" id="code" dir="ltr" placeholder="كود الخصم" autocomplete="off" value="${esc(ui.code?.code || ui.codeInput || '')}"><button data-act="applyCode">${ui.code ? 'إلغاء الكود' : 'تطبيق'}</button></div>
     ${ui.codeMsg ? `<div class="muted" role="status">${esc(ui.codeMsg)}</div>` : ''}
-    <div class="total big"><span>المجموع الكلي</span><span>${money(t.all)}</span></div></section>
+    <div class="total big"><span>${t.inCity ? 'المجموع (عدا أجور التوصيل)' : 'المجموع الكلي'}</span><span>${money(t.all)}</span></div></section>
     <section class="panel"><h2>معلومات التوصيل</h2>
     <label>الاسم الكامل<input data-field="name" value="${esc(form.name)}" autocomplete="name"></label>
     <label>رقم الهاتف<div class="phone" dir="ltr"><span>🇮🇶 +964</span><input data-field="phone" type="tel" inputmode="numeric" placeholder="7XXXXXXXXX" maxlength="14" value="${esc(form.phone)}" autocomplete="tel-national"></div></label>
     <div class="muted">اكتب رقمك بدون الصفر، مثال: 7701234567</div>
-    <div><b>منطقة التوصيل</b><div class="row">${zone('in', `داخل بلد (${money(st.insideFee)})`)}${zone('out', `أطراف بلد والمحافظات (${money(st.outsideFee)})`)}</div></div>
+    <div><b>منطقة التوصيل</b><div class="row">${zone('in', 'داخل بلد (التوصيل عند الاستلام)')}${zone('out', `أطراف بلد والمحافظات (${money(st.outsideFee)})`)}</div>${form.zone === 'in' ? `<div class="note">🚚 أجور التوصيل داخل بلد (${money(st.insideFee)} تقريباً) تُدفع للمندوب عند الاستلام ولا تدخل في مجموع الطلب. للمساعدة اضغط «حدد موقعي» بالأسفل.</div>` : ''}</div>
     <label>المحافظة<select data-field="gov">${options([['', 'اختر المحافظة'], ...GOVS.map(g => [g, g])], form.gov)}</select></label>
     <label>المنطقة والحي<input data-field="area" maxlength="150" placeholder="مثال: حي الجمهورية" value="${esc(form.area)}"></label>
     <label>أقرب نقطة دالة<input data-field="near" maxlength="120" placeholder="مثال: قرب جامع الرحمن / مقابل صيدلية…" value="${esc(form.near)}"></label>
@@ -401,10 +418,11 @@ async function order() {
   ui.error = !t.sub ? 'السلة فارغة.' : !form.name.trim() ? 'اكتب اسمك.' : !/^7\d{9}$/.test(digits) ? 'اكتب رقم الهاتف بعد +964 (10 أرقام تبدأ بـ 7، بدون صفر).'
     : !form.zone ? 'اختر منطقة التوصيل.' : !form.gov ? 'اختر المحافظة.' : !form.area.trim() ? 'اكتب المنطقة والحي.' : !form.near.trim() ? 'اكتب أقرب نقطة دالة.'
     : form.loc?.trim() && !locUrl() ? 'رابط الموقع ليس من خرائط Google. صححه أو امسحه.' : '';
+  if (!ui.error && !zoneCheck()) return render();
   if (ui.error) return render();
   store.set('me', { ...form, phone });
   store.set('lastCart', { ...cart });
-  const done = { name: form.name.trim(), phone, place: form.zone === 'in' ? 'داخل بلد' : 'محافظة ' + form.gov, address: (form.gov + ' - ' + form.area.trim().slice(0, 150) + '\nأقرب نقطة دالة: ' + form.near.trim().slice(0, 120)) + (locUrl() ? '\n📍 ' + locUrl() : ''), lines: lines(), ...t, code: [ui.code?.code, t.bdisc ? 'عرض الباقة' : ''].filter(Boolean).join(' + ') };
+  const done = { name: form.name.trim(), phone, place: form.zone === 'in' ? 'داخل بلد' : 'محافظة ' + form.gov, address: (form.gov + ' - ' + form.area.trim().slice(0, 150) + '\nأقرب نقطة دالة: ' + form.near.trim().slice(0, 120)) + (locUrl() ? '\n📍 ' + locUrl() : '') + (locXY() ? '\n📏 يبعد ' + distKm(locXY()).toFixed(1) + ' كم عن مركز بلد' : ''), lines: lines(), ...t, code: [ui.code?.code, t.bdisc ? 'عرض الباقة' : ''].filter(Boolean).join(' + ') };
   if (!DEMO) {
     ui.sending = true; render();
     try { done.n = await recordOrder(done); store.set('lastOrder', done.n); if (ui.code?.ref) store.set('refUsed', 1); tracking.n = done.n; tracking.result = ''; cart = {}; store.set('cart', cart); ui.code = null; ui.codeMsg = ''; }
@@ -499,7 +517,7 @@ function orderList() {
     <div class="muted">${esc(when(o.at))}</div>
     <div><b>${esc(o.name)}</b> · <a href="tel:${esc(o.phone)}" dir="ltr">${esc(o.phone)}</a><br>${esc(o.place)} · ${linked(o.address)}</div>
     <div>${o.items.map(i => `<div>- ${esc(i.name)} (${esc(i.sec)}) × ${i.qty} = ${money(i.price * i.qty)}</div>`).join('')}</div>
-    <div class="total"><span>${o.disc ? `خصم ${esc(o.code)}: ${money(o.disc)} · ` : ''}التوصيل ${money(o.fee)}</span><b>المجموع ${money(sum(o) + o.fee)}</b></div>
+    <div class="total"><span>${o.disc ? `خصم ${esc(o.code)}: ${money(o.disc)} · ` : ''}التوصيل ${inCity(o) ? 'عند الاستلام' : money(o.fee)}</span><b>المجموع ${inCity(o) ? '(عدا التوصيل) ' : ''}${money(sum(o) + o.fee)}</b></div>
     <button data-act="printOrder" data-id="${o.n}">🖨️ طباعة الوصل</button> <button data-act="labelOrder" data-id="${o.n}">🏷️ ملصق شحن</button>
     <button class="danger" data-act="blockPhone" data-id="${o.n}">${ui.confirm === 'b' + o.n ? 'اضغط للتأكيد: حظر ' + esc(o.phone) : '🚫 حظر هذا الرقم'}</button>
     <a class="btn green" href="${esc(notifyLink(o))}" target="_blank" rel="noopener">أبلغ الزبون بالواتساب</a>
@@ -1785,6 +1803,7 @@ function adminPage() {
       <label>نبّهني عندما تقل كمية العطر عن (0 = إيقاف)<input name="lowQ" type="number" min="0" value="${esc(st.lowQ == null ? 3 : st.lowQ)}"></label>
       <label>أجور داخل بلد<input name="insideFee" type="number" min="0" required value="${esc(st.insideFee)}"></label>
       <label>أجور الأطراف والمحافظات<input name="outsideFee" type="number" min="0" required value="${esc(st.outsideFee)}"></label>
+      <label>حدود مدينة بلد بالكيلومتر (من مركز المدينة). من يختار «داخل بلد» يجب أن يحدد موقعه، وإن كان أبعد من هذا الرقم تُحسب عليه أجرة الأطراف. (0 = إيقاف التحقق)<input name="cityKm" type="number" min="0" max="50" step="0.5" value="${esc(st.cityKm == null ? 5 : st.cityKm)}"></label>
       <label>واتساب الفرع الثاني (راجي) بالصيغة الدولية<input name="whatsapp" dir="ltr" required pattern="964[0-9]{10}" value="${esc(st.whatsapp)}"></label>
       <label>عنوان الفرع الأول<input name="addr1" maxlength="150" value="${esc(st.addr1 ?? BR_ADDR[0])}"></label>
       <label>رابط خريطة الفرع الأول (اختياري، رابط Google Maps)<input name="map1" dir="ltr" placeholder="https://maps.app.goo.gl/…" value="${esc(st.map1 ?? BR_MAP[0])}"></label>
@@ -1872,7 +1891,7 @@ const actions = {
   labelOrder: id => {
     const o = orders.find(x => x.n === Number(id)); if (!o) return;
     const html = `<!doctype html><html dir="rtl"><meta charset="utf-8"><title>ملصق ${o.n}</title><style>@page{size:100mm 150mm;margin:4mm}body{font:18px Tahoma,sans-serif;margin:0}h1{font-size:30px;margin:0 0 6px;text-align:center}p{margin:6px 0}.b{border:2px solid #000;padding:8px;margin-top:8px;text-align:center;font-size:26px;font-weight:bold}</style>
-      <h1>#${o.n}</h1><p><b>${esc(o.name)}</b></p><p dir="ltr" style="text-align:right;font-size:24px">${esc(o.phone)}</p><p>${esc(o.place)}</p><p>${esc(o.address).replace(/\n/g, '<br>')}</p><div class="b">المبلغ: ${money(sum(o) + Number(o.fee))}</div><p style="text-align:center;font-size:14px">عطور أحمد المركزة</p>`;
+      <h1>#${o.n}</h1><p><b>${esc(o.name)}</b></p><p dir="ltr" style="text-align:right;font-size:24px">${esc(o.phone)}</p><p>${esc(o.place)}</p><p>${esc(o.address).replace(/\n/g, '<br>')}</p><div class="b">المبلغ: ${money(sum(o) + Number(o.fee))}${inCity(o) ? ' عدا أجور التوصيل' : ''}</div><p style="text-align:center;font-size:14px">عطور أحمد المركزة</p>`;
     const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0;left:-9px'; document.body.append(f); f.srcdoc = html;
     f.onload = () => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); };
   },
@@ -1968,7 +1987,7 @@ const actions = {
     if (!navigator.geolocation) return toast('هاتفك لا يدعم تحديد الموقع.', true);
     toast('جارٍ تحديد موقعك…');
     navigator.geolocation.getCurrentPosition(
-      p => { form.loc = 'https://maps.google.com/?q=' + p.coords.latitude.toFixed(6) + ',' + p.coords.longitude.toFixed(6); toast('تم تحديد موقعك'); render(); },
+      p => { form.loc = 'https://maps.google.com/?q=' + p.coords.latitude.toFixed(6) + ',' + p.coords.longitude.toFixed(6); toast('تم تحديد موقعك'); if (!zoneCheck()) toast(ui.error, true); render(); },
       () => toast('تعذر تحديد الموقع. فعّل GPS واسمح للمتصفح، أو الصق الرابط.', true),
       { enableHighAccuracy: true, timeout: 15000 });
   },
@@ -2117,7 +2136,7 @@ const actions = {
     const html = `<!doctype html><html dir="rtl"><meta charset="utf-8"><title>وصل ${o.n}</title><style>body{font:16px Tahoma,sans-serif;margin:16px;max-width:380px}h1{font-size:20px;text-align:center;margin:0}p{margin:4px 0}table{width:100%;border-collapse:collapse}td{padding:4px 2px;border-bottom:1px dashed #999}td+td{text-align:left}.t{font-weight:700;font-size:18px}</style>
       <h1>عطور أحمد المركزة</h1><p style="text-align:center">وصل طلب رقم ${o.n}</p><p>${esc(when(o.at))}</p><hr>
       <p><b>${esc(o.name)}</b> · <span dir="ltr">${esc(o.phone)}</span></p><p>${esc(o.place)}</p><p>${esc(o.address).replace(/\n/g, '<br>')}</p><hr>
-      <table>${o.items.map(i => r(esc(i.name) + ' (' + esc(i.sec) + ') × ' + i.qty, money(i.price * i.qty))).join('')}${o.disc ? r('خصم ' + esc(o.code), '-' + money(o.disc)) : ''}${r('التوصيل', money(o.fee))}<tr class="t"><td>المجموع</td><td>${money(sum(o) + o.fee)}</td></tr></table>
+      <table>${o.items.map(i => r(esc(i.name) + ' (' + esc(i.sec) + ') × ' + i.qty, money(i.price * i.qty))).join('')}${o.disc ? r('خصم ' + esc(o.code), '-' + money(o.disc)) : ''}${r('التوصيل', inCity(o) ? 'عند الاستلام' : money(o.fee))}<tr class="t"><td>${inCity(o) ? 'المجموع (عدا التوصيل)' : 'المجموع'}</td><td>${money(sum(o) + o.fee)}</td></tr></table>
       <p style="text-align:center;margin-top:12px">الدفع عند الاستلام · شكراً لكم</p>`;
     const f = document.createElement('iframe');
     f.style.cssText = 'position:fixed;width:0;height:0;border:0;left:-9px';
@@ -2257,7 +2276,7 @@ view.addEventListener('submit', async e => {
   if (f.id === 'settings') {
     const maps = [data.map1, data.map2].map(x => String(x || '').trim());
     if (maps.some(m => m && !/^https:\/\/\S{6,400}$/.test(m))) return toast('رابط الخريطة يجب أن يبدأ بـ https', true);
-    save(c => { c.settings = { ...c.settings, sort: data.sort === 'manual' ? 'manual' : 'alpha', addr1: String(data.addr1).trim().slice(0, 150), addr2: String(data.addr2).trim().slice(0, 150), map1: maps[0], map2: maps[1], freeFrom: Number(data.freeFrom) || 0, bundle: { n: Math.max(0, Math.min(10, Number(data.bn) || 0)), pct: Math.max(0, Math.min(50, Number(data.bp) || 0)) }, lowQ: Math.max(0, Number(data.lowQ) || 0), refPct: Math.max(0, Math.min(50, Number(data.refPct) || 0)), insideFee: Number(data.insideFee), outsideFee: Number(data.outsideFee), whatsapp: data.whatsapp, whatsapp2: data.whatsapp2 }; }, 'تم حفظ الإعدادات');
+    save(c => { c.settings = { ...c.settings, sort: data.sort === 'manual' ? 'manual' : 'alpha', addr1: String(data.addr1).trim().slice(0, 150), addr2: String(data.addr2).trim().slice(0, 150), map1: maps[0], map2: maps[1], freeFrom: Number(data.freeFrom) || 0, bundle: { n: Math.max(0, Math.min(10, Number(data.bn) || 0)), pct: Math.max(0, Math.min(50, Number(data.bp) || 0)) }, lowQ: Math.max(0, Number(data.lowQ) || 0), refPct: Math.max(0, Math.min(50, Number(data.refPct) || 0)), insideFee: Number(data.insideFee), outsideFee: Number(data.outsideFee), cityKm: Math.max(0, Math.min(50, Number(data.cityKm) || 0)), whatsapp: data.whatsapp, whatsapp2: data.whatsapp2 }; }, 'تم حفظ الإعدادات');
   }
 });
 window.addEventListener('hashchange', () => { ui.error = ''; ui.confirm = ''; if (location.hash !== '#cart') ui.done = null; render(); scrollTo(0, 0); });
