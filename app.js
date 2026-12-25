@@ -1990,14 +1990,12 @@ const actions = {
   amore: () => { ui.alimit += 30; render(); },
   tier: id => { ui.tier = id; ui.limit = 18; render(); },
   ntfyTest: () => {
-    const st = catalog.settings, out = [];
-    branchInfo().forEach(b => {
-      const t = String(st['ntfy' + b.i] || '').replace(/[^\w-]/g, '');
-      if (!t) return out.push(brShort(b.name) + ': لا توجد قناة محفوظة');
-      fetch('https://ntfy.sh/' + t + '/publish?' + new URLSearchParams({ title: 'عطور أحمد المركزة', message: '🔔 تنبيه تجريبي للفرع ' + brShort(b.name), priority: 'high', tags: 'bell' }), { mode: 'no-cors' }).catch(() => {});
-      out.push(brShort(b.name) + ': أُرسل إلى ' + t);
-    });
-    toast(out.join(' | '));
+    const st = catalog.settings, b = branchInfo().find(x => String(st['ntfy' + x.i] || '').trim()), out = [];
+    if (!b) return toast('لا توجد قناة محفوظة. اكتب اسم القناة واضغط حفظ الإعدادات.', true);
+    const t = String(st['ntfy' + b.i]).replace(/[^\w-]/g, ''), U = 'https://ntfy.sh/' + t + '/publish?';
+    const V = [['A', { message: 'A رسالة فقط' }], ['B', { message: 'B مع عنوان', title: 'Ahmed Perfumes' }], ['C', { message: 'C مع أولوية', priority: '4', tags: 'bell' }], ['D', { message: 'D 🔔 مع عنوان عربي', title: 'عطور أحمد المركزة', priority: 'high', tags: 'bell' }]];
+    V.forEach(([k, q], n) => setTimeout(() => { fetch(U + new URLSearchParams(q), { mode: 'no-cors' }).catch(() => {}); }, n * 1500));
+    toast('أُرسلت 4 تنبيهات (A B C D) إلى ' + t + ' · أخبرني أيها وصل');
   },
   branchPick: id => { form.branch = String(id); ui.error = ''; render(); },
   zone: id => { form.zone = id; if (id === 'in' && !form.gov) form.gov = 'صلاح الدين'; ui.error = ''; render(); },
